@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>科判导图 · 佛经科判学习平台</title>
+<meta name="description" content="以科判为导航、以经文为根本的佛经学习平台：交互式科判思维导图、经文对照与讲解路线。">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='28' fill='%23e6b450'/%3E%3Cpath d='M32 14v36M14 32h36' stroke='%230d121c' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div id="app">
+  <!-- 书架（首页） -->
+  <section id="home" hidden>
+    <div class="home-hero">
+      <div class="hero-mark" aria-hidden="true"></div>
+      <h1>科判导图</h1>
+      <p class="hero-sub">以科判为导航 · 以经文为根本 · 以祖师注疏为参考 · 以个人修学为目的</p>
+    </div>
+    <div id="shelf" class="shelf"></div>
+    <footer class="home-foot">经文与科判仅供学习交流。数据格式与参与方式见项目 README。</footer>
+  </section>
+
+  <!-- 导图视图 -->
+  <section id="viewer" hidden>
+    <header class="bar">
+      <a class="btn ghost" href="#/" title="回到书架" aria-label="回到书架">‹ 书架</a>
+      <div class="titlebox">
+        <div class="work-title" id="workTitle"></div>
+        <div class="outline-pick">
+          <select id="outlineSelect" aria-label="切换科判"></select>
+          <span id="demoBadge" class="badge-demo" hidden>演示</span>
+        </div>
+      </div>
+      <div class="search">
+        <input id="searchInput" type="search" placeholder="检索科判与经文（/）" autocomplete="off" aria-label="检索">
+        <div id="searchResults" class="search-results" hidden></div>
+      </div>
+      <div class="seg depth" id="depthBtns" role="group" aria-label="展开层级"></div>
+      <div class="seg" role="group" aria-label="视图">
+        <button data-mode="h" class="mode-btn" title="横向导图">导图</button>
+        <button data-mode="radial" class="mode-btn" title="放射导图">放射</button>
+        <button data-mode="list" class="mode-btn" title="大纲列表">大纲</button>
+      </div>
+      <button class="btn primary" id="tourBtn" title="按讲解路线播放">▶ 讲解</button>
+      <div class="menu">
+        <button class="btn ghost" id="menuBtn" aria-haspopup="true" aria-label="更多">⋯</button>
+        <div class="menu-pop" id="menuPop" hidden>
+          <button data-act="fit">适应屏幕 <kbd>F</kbd></button>
+          <button data-act="theme">切换夜读 / 纸本</button>
+          <button data-act="full">全屏投影</button>
+          <button data-act="record">录制讲解路线</button>
+          <button data-act="png">导出图片 PNG</button>
+          <button data-act="svg">导出矢量 SVG</button>
+          <button data-act="help">快捷键</button>
+        </div>
+      </div>
+    </header>
+
+    <div class="stage">
+      <div id="map" class="map" tabindex="0" aria-label="科判导图，可用方向键浏览"></div>
+      <div id="listView" class="list-view" hidden></div>
+      <div class="zoom-ctl">
+        <button data-z="in" aria-label="放大">＋</button>
+        <button data-z="out" aria-label="缩小">−</button>
+        <button data-z="fit" aria-label="适应屏幕">⤢</button>
+      </div>
+
+      <!-- 讲解路线播放条 -->
+      <div id="tourBar" class="tour-bar" hidden>
+        <div class="tour-head">
+          <select id="tourSelect" aria-label="选择讲解路线"></select>
+          <span class="tour-meta" id="tourMeta"></span>
+          <button class="x" id="tourClose" aria-label="关闭讲解">×</button>
+        </div>
+        <div class="tour-caption" id="tourCaption" aria-live="polite"></div>
+        <div class="tour-ctl">
+          <button id="tourPrev" aria-label="上一步">‹</button>
+          <button id="tourPlay" class="play" aria-label="播放/暂停">▶</button>
+          <button id="tourNext" aria-label="下一步">›</button>
+          <div class="tour-progress"><div id="tourDots" class="dots"></div><div class="bar-fill" id="tourFill"></div></div>
+          <label class="speak"><input type="checkbox" id="tourSpeak"> 朗读</label>
+        </div>
+        <audio id="tourAudio" preload="none" hidden></audio>
+      </div>
+
+      <!-- 录制面板 -->
+      <div id="recBar" class="rec-bar" hidden>
+        <div class="rec-head"><span class="rec-dot"></span>录制中：依讲解顺序点击导图节点，每次点击记为一步
+          <button class="x" id="recClose" aria-label="结束录制">×</button></div>
+        <ol id="recSteps" class="rec-steps"></ol>
+        <div class="rec-ctl">
+          <input id="recTitle" placeholder="路线标题，如：某法师第3讲">
+          <button id="recPlay">试播</button>
+          <button id="recExport" class="primary">导出 JSON</button>
+          <button id="recClear">清空</button>
+        </div>
+      </div>
+    </div>
+
+    <aside id="panel" class="panel" aria-label="科判详情">
+      <button class="panel-handle" id="panelHandle" aria-label="展开/收起详情"></button>
+      <div class="tabs" role="tablist">
+        <button role="tab" data-tab="detail" class="on">科判</button>
+        <button role="tab" data-tab="text">经文</button>
+      </div>
+      <div id="tabDetail" class="tab-body"></div>
+      <div id="tabText" class="tab-body" hidden></div>
+    </aside>
+  </section>
+
+  <div id="toast" class="toast" hidden></div>
+  <dialog id="helpDlg">
+    <h3>快捷键</h3>
+    <table>
+      <tr><td><kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd></td><td>在科判中移动（→ 展开并进入下一层）</td></tr>
+      <tr><td><kbd>Enter</kbd> / <kbd>空格</kbd></td><td>展开 / 收起当前科</td></tr>
+      <tr><td><kbd>1</kbd>–<kbd>9</kbd></td><td>展开到第 n 层；<kbd>0</kbd> 全部展开</td></tr>
+      <tr><td><kbd>/</kbd></td><td>检索</td></tr>
+      <tr><td><kbd>F</kbd></td><td>适应屏幕</td></tr>
+      <tr><td><kbd>P</kbd></td><td>讲解播放 / 暂停；讲解中 <kbd>,</kbd> <kbd>.</kbd> 上一步 / 下一步</td></tr>
+    </table>
+    <form method="dialog"><button>知道了</button></form>
+  </dialog>
+</div>
+<div id="err" class="err" hidden></div>
+<script src="vendor/d3.v7.min.js"></script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

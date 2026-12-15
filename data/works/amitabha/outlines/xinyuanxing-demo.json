@@ -1,0 +1,157 @@
+{
+ "id": "xinyuanxing-demo",
+ "work": "amitabha",
+ "title": "信·愿·行 重组（演示）",
+ "author": "平台演示数据",
+ "status": "demo",
+ "statusNote": "这是为演示“同一部经可挂多套科判”而做的示例，不是任何祖师或法师的科判，请勿引用。",
+ "textBinding": "kumarajiva",
+ "root": {
+  "id": "root",
+  "title": "佛说阿弥陀经",
+  "children": [
+   {
+    "id": "x0",
+    "label": "序",
+    "title": "序分（六成就）",
+    "anchors": [
+     {
+      "text": "kumarajiva",
+      "from": "s01",
+      "to": "s05"
+     }
+    ]
+   },
+   {
+    "id": "x1",
+    "label": "一",
+    "title": "信",
+    "note": "演示：把讲“可信之处”的经文集中在一起。",
+    "children": [
+     {
+      "id": "x1a",
+      "label": "1",
+      "title": "信事：极乐依正庄严",
+      "anchors": [
+       {
+        "text": "kumarajiva",
+        "from": "s06",
+        "to": "s14"
+       }
+      ]
+     },
+     {
+      "id": "x1b",
+      "label": "2",
+      "title": "信他：六方诸佛同证",
+      "anchors": [
+       {
+        "text": "kumarajiva",
+        "from": "s20",
+        "to": "s28"
+       }
+      ]
+     },
+     {
+      "id": "x1c",
+      "label": "3",
+      "title": "信难信之法",
+      "anchors": [
+       {
+        "text": "kumarajiva",
+        "from": "s30",
+        "to": "s32"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "x2",
+    "label": "二",
+    "title": "愿",
+    "children": [
+     {
+      "id": "x2a",
+      "label": "1",
+      "title": "生处殊胜，应当发愿",
+      "anchors": [
+       {
+        "text": "kumarajiva",
+        "from": "s15",
+        "to": "s16"
+       }
+      ]
+     },
+     {
+      "id": "x2b",
+      "label": "2",
+      "title": "我见是利，故说此言",
+      "anchors": [
+       {
+        "text": "kumarajiva",
+        "from": "s19",
+        "to": "s19"
+       }
+      ]
+     },
+     {
+      "id": "x2c",
+      "label": "3",
+      "title": "已发愿、今发愿、当发愿",
+      "anchors": [
+       {
+        "text": "kumarajiva",
+        "from": "s29",
+        "to": "s29"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "x3",
+    "label": "三",
+    "title": "行",
+    "children": [
+     {
+      "id": "x3a",
+      "label": "1",
+      "title": "少善根福德不得生",
+      "anchors": [
+       {
+        "text": "kumarajiva",
+        "from": "s17",
+        "to": "s17"
+       }
+      ]
+     },
+     {
+      "id": "x3b",
+      "label": "2",
+      "title": "执持名号，一心不乱",
+      "anchors": [
+       {
+        "text": "kumarajiva",
+        "from": "s18",
+        "to": "s18"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "x4",
+    "label": "流",
+    "title": "流通分",
+    "anchors": [
+     {
+      "text": "kumarajiva",
+      "from": "s33",
+      "to": "s33"
+     }
+    ]
+   }
+  ]
+ }
+}

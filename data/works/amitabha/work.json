@@ -1,0 +1,19 @@
+{
+ "id": "amitabha",
+ "title": "佛说阿弥陀经",
+ "shortTitle": "阿弥陀经",
+ "translator": "姚秦 鸠摩罗什 译",
+ "canonRef": "CBETA T12n0366",
+ "script": "zh-Hans",
+ "texts": [
+  "kumarajiva"
+ ],
+ "outlines": [
+  "amtj",
+  "xinyuanxing-demo"
+ ],
+ "tours": [
+  "amtj-overview"
+ ],
+ "description": "净土三经之一。科判依 AMTJ 原图，经文已逐段挂接到科判节点。"
+}

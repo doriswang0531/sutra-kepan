@@ -1,0 +1,505 @@
+{
+ "id": "amtj",
+ "work": "amitabha",
+ "title": "阿弥陀经科判（AMTJ 原图）",
+ "author": "（待补：讲者/编者）",
+ "source": {
+  "type": "html",
+  "file": "amitabha-original.html",
+  "note": "依据 AMTJ.pdf 科判整理；原 HTML 中 D 级“现向称赞”按上级 C2 统一为“现相称赞”。"
+ },
+ "textBinding": "kumarajiva",
+ "root": {
+  "id": "root",
+  "title": "佛说阿弥陀经",
+  "children": [
+   {
+    "id": "a1",
+    "label": "A1",
+    "title": "序分",
+    "children": [
+     {
+      "id": "a1b1",
+      "label": "B1",
+      "title": "标信与闻",
+      "anchors": [
+       {
+        "text": "kumarajiva",
+        "from": "s01",
+        "to": "s01"
+       }
+      ]
+     },
+     {
+      "id": "a1b2",
+      "label": "B2",
+      "title": "时主及处",
+      "anchors": [
+       {
+        "text": "kumarajiva",
+        "from": "s02",
+        "to": "s02"
+       }
+      ]
+     },
+     {
+      "id": "a1b3",
+      "label": "B3",
+      "title": "众成就",
+      "children": [
+       {
+        "id": "a1b3c1",
+        "label": "C1",
+        "title": "声闻众",
+        "anchors": [
+         {
+          "text": "kumarajiva",
+          "from": "s03",
+          "to": "s03"
+         }
+        ]
+       },
+       {
+        "id": "a1b3c2",
+        "label": "C2",
+        "title": "菩萨众",
+        "anchors": [
+         {
+          "text": "kumarajiva",
+          "from": "s04",
+          "to": "s04"
+         }
+        ]
+       },
+       {
+        "id": "a1b3c3",
+        "label": "C3",
+        "title": "天人众",
+        "anchors": [
+         {
+          "text": "kumarajiva",
+          "from": "s05",
+          "to": "s05"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "a2",
+    "label": "A2",
+    "title": "正宗分",
+    "children": [
+     {
+      "id": "a2b1",
+      "label": "B1",
+      "title": "详释极乐依正庄严令生信乐",
+      "children": [
+       {
+        "id": "a2b1c1",
+        "label": "C1",
+        "title": "总标极乐依正之名",
+        "anchors": [
+         {
+          "text": "kumarajiva",
+          "from": "s06",
+          "to": "s06"
+         }
+        ]
+       },
+       {
+        "id": "a2b1c2",
+        "label": "C2",
+        "title": "别显极乐功德庄严",
+        "children": [
+         {
+          "id": "a2b1c2d1",
+          "label": "D1",
+          "title": "总释极乐之名",
+          "anchors": [
+           {
+            "text": "kumarajiva",
+            "from": "s07",
+            "to": "s07"
+           }
+          ]
+         },
+         {
+          "id": "a2b1c2d2",
+          "label": "D2",
+          "title": "别明依报庄严",
+          "children": [
+           {
+            "id": "a2b1c2d2e1",
+            "label": "E1",
+            "title": "栏楯行树",
+            "anchors": [
+             {
+              "text": "kumarajiva",
+              "from": "s08",
+              "to": "s08"
+             }
+            ]
+           },
+           {
+            "id": "a2b1c2d2e2",
+            "label": "E2",
+            "title": "池阁莲华",
+            "anchors": [
+             {
+              "text": "kumarajiva",
+              "from": "s09",
+              "to": "s09"
+             }
+            ]
+           },
+           {
+            "id": "a2b1c2d2e3",
+            "label": "E3",
+            "title": "天乐雨华",
+            "anchors": [
+             {
+              "text": "kumarajiva",
+              "from": "s10",
+              "to": "s10"
+             }
+            ]
+           },
+           {
+            "id": "a2b1c2d2e4",
+            "label": "E4",
+            "title": "化禽说法",
+            "anchors": [
+             {
+              "text": "kumarajiva",
+              "from": "s11",
+              "to": "s11"
+             }
+            ]
+           },
+           {
+            "id": "a2b1c2d2e5",
+            "label": "E5",
+            "title": "风树法音",
+            "anchors": [
+             {
+              "text": "kumarajiva",
+              "from": "s12",
+              "to": "s12"
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "id": "a2b1c2d3",
+          "label": "D3",
+          "title": "特显正报功德",
+          "children": [
+           {
+            "id": "a2b1c2d3e1",
+            "label": "E1",
+            "title": "约化主显正报功德",
+            "anchors": [
+             {
+              "text": "kumarajiva",
+              "from": "s13",
+              "to": "s13"
+             }
+            ]
+           },
+           {
+            "id": "a2b1c2d3e2",
+            "label": "E2",
+            "title": "约化伴显正报殊胜",
+            "anchors": [
+             {
+              "text": "kumarajiva",
+              "from": "s14",
+              "to": "s14"
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "a2b2",
+      "label": "B2",
+      "title": "特明净土殊胜劝令发愿",
+      "children": [
+       {
+        "id": "a2b2c1",
+        "label": "C1",
+        "title": "生处殊胜",
+        "anchors": [
+         {
+          "text": "kumarajiva",
+          "from": "s15",
+          "to": "s15"
+         }
+        ]
+       },
+       {
+        "id": "a2b2c2",
+        "label": "C2",
+        "title": "劝当发愿",
+        "anchors": [
+         {
+          "text": "kumarajiva",
+          "from": "s16",
+          "to": "s16"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "a2b3",
+      "label": "B3",
+      "title": "正示持名功德令知修证",
+      "children": [
+       {
+        "id": "a2b3c1",
+        "label": "C1",
+        "title": "善根福德因缘",
+        "anchors": [
+         {
+          "text": "kumarajiva",
+          "from": "s17",
+          "to": "s17"
+         }
+        ]
+       },
+       {
+        "id": "a2b3c2",
+        "label": "C2",
+        "title": "持名念佛功德",
+        "anchors": [
+         {
+          "text": "kumarajiva",
+          "from": "s18",
+          "to": "s18"
+         }
+        ]
+       },
+       {
+        "id": "a2b3c3",
+        "label": "C3",
+        "title": "结劝",
+        "anchors": [
+         {
+          "text": "kumarajiva",
+          "from": "s19",
+          "to": "s19"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "a2b4",
+      "label": "B4",
+      "title": "广引诸佛称赞令断疑惑",
+      "children": [
+       {
+        "id": "a2b4c1",
+        "label": "C1",
+        "title": "释尊称赞阿弥陀佛",
+        "anchors": [
+         {
+          "text": "kumarajiva",
+          "from": "s20",
+          "to": "s20"
+         }
+        ]
+       },
+       {
+        "id": "a2b4c2",
+        "label": "C2",
+        "title": "六方诸佛现相称赞",
+        "children": [
+         {
+          "id": "a2b4c2d1",
+          "label": "D1",
+          "title": "东方诸佛现相称赞",
+          "anchors": [
+           {
+            "text": "kumarajiva",
+            "from": "s21",
+            "to": "s21"
+           }
+          ]
+         },
+         {
+          "id": "a2b4c2d2",
+          "label": "D2",
+          "title": "南方诸佛现相称赞",
+          "anchors": [
+           {
+            "text": "kumarajiva",
+            "from": "s22",
+            "to": "s22"
+           }
+          ]
+         },
+         {
+          "id": "a2b4c2d3",
+          "label": "D3",
+          "title": "西方诸佛现相称赞",
+          "anchors": [
+           {
+            "text": "kumarajiva",
+            "from": "s23",
+            "to": "s23"
+           }
+          ]
+         },
+         {
+          "id": "a2b4c2d4",
+          "label": "D4",
+          "title": "北方诸佛现相称赞",
+          "anchors": [
+           {
+            "text": "kumarajiva",
+            "from": "s24",
+            "to": "s24"
+           }
+          ]
+         },
+         {
+          "id": "a2b4c2d5",
+          "label": "D5",
+          "title": "下方诸佛现相称赞",
+          "anchors": [
+           {
+            "text": "kumarajiva",
+            "from": "s25",
+            "to": "s25"
+           }
+          ]
+         },
+         {
+          "id": "a2b4c2d6",
+          "label": "D6",
+          "title": "上方诸佛现相称赞",
+          "anchors": [
+           {
+            "text": "kumarajiva",
+            "from": "s26",
+            "to": "s26"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "id": "a2b4c3",
+        "label": "C3",
+        "title": "明经应赞",
+        "children": [
+         {
+          "id": "a2b4c3d1",
+          "label": "D1",
+          "title": "释闻持功德",
+          "anchors": [
+           {
+            "text": "kumarajiva",
+            "from": "s27",
+            "to": "s27"
+           }
+          ]
+         },
+         {
+          "id": "a2b4c3d2",
+          "label": "D2",
+          "title": "劝信佛语",
+          "anchors": [
+           {
+            "text": "kumarajiva",
+            "from": "s28",
+            "to": "s28"
+           }
+          ]
+         },
+         {
+          "id": "a2b4c3d3",
+          "label": "D3",
+          "title": "结劝信愿得生",
+          "anchors": [
+           {
+            "text": "kumarajiva",
+            "from": "s29",
+            "to": "s29"
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "a2b5",
+      "label": "B5",
+      "title": "佛赞功德稀有令感佛恩",
+      "children": [
+       {
+        "id": "a2b5c1",
+        "label": "C1",
+        "title": "释尊赞诸佛功德",
+        "anchors": [
+         {
+          "text": "kumarajiva",
+          "from": "s30",
+          "to": "s30"
+         }
+        ]
+       },
+       {
+        "id": "a2b5c2",
+        "label": "C2",
+        "title": "诸佛赞世尊希有",
+        "anchors": [
+         {
+          "text": "kumarajiva",
+          "from": "s31",
+          "to": "s31"
+         }
+        ]
+       },
+       {
+        "id": "a2b5c3",
+        "label": "C3",
+        "title": "总结难事令感恩信受奉行",
+        "anchors": [
+         {
+          "text": "kumarajiva",
+          "from": "s32",
+          "to": "s32"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "a3",
+    "label": "A3",
+    "title": "流通分",
+    "anchors": [
+     {
+      "text": "kumarajiva",
+      "from": "s33",
+      "to": "s33"
+     }
+    ]
+   }
+  ]
+ }
+}

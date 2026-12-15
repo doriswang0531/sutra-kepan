@@ -1,0 +1,71 @@
+#!/usr/bin/env python3
+"""组装可发布的静态站点。
+
+    python3 tools/build.py                # 生成 _site/（site/ + data/），GitHub Pages 发布的就是它
+    python3 tools/build.py --standalone   # 另外生成 _site/kepan-standalone.html：单文件，含全部数据，可离线打开/发给同学
+    python3 tools/build.py --serve        # 生成后在 http://localhost:8000 预览
+
+单文件版需要 node（npx esbuild）把 ES 模块打包为一个脚本。
+"""
+import argparse, json, os, shutil, subprocess, sys, http.server, functools
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
+OUT = os.path.join(ROOT, '_site')
+
+
+def build():
+    if os.path.exists(OUT):
+        shutil.rmtree(OUT)
+    shutil.copytree(os.path.join(ROOT, 'site'), OUT)
+    shutil.copytree(os.path.join(ROOT, 'data'), os.path.join(OUT, 'data'),
+                    ignore=shutil.ignore_patterns('sources'))
+    open(os.path.join(OUT, '.nojekyll'), 'w').close()
+    print('已生成 _site/')
+
+
+def collect_data():
+    data = {}
+    base = os.path.join(ROOT, 'data')
+    for dp, dn, fn in os.walk(base):
+        dn[:] = [d for d in dn if d != 'sources']
+        for f in fn:
+            if f.endswith('.json'):
+                p = os.path.join(dp, f)
+                rel = os.path.relpath(p, base).replace(os.sep, '/')
+                with open(p, encoding='utf-8') as fh:
+                    data[rel] = json.load(fh)
+    return data
+
+
+def standalone():
+    site = os.path.join(ROOT, 'site')
+    bundle = subprocess.run(['npx', '--yes', 'esbuild@0.24.0', os.path.join(site, 'js/main.js'),
+                             '--bundle', '--format=iife', '--minify'],
+                            capture_output=True, text=True, check=True).stdout
+    html = open(os.path.join(site, 'index.html'), encoding='utf-8').read()
+    css = open(os.path.join(site, 'css/app.css'), encoding='utf-8').read()
+    d3 = open(os.path.join(site, 'vendor/d3.v7.min.js'), encoding='utf-8').read()
+    data = json.dumps(collect_data(), ensure_ascii=False).replace('</', '<\\/')
+    safe = lambda s: s.replace('</script', '<\\/script')
+    html = html.replace('<link rel="stylesheet" href="css/app.css">', f'<style>{css}</style>')
+    html = html.replace('<script src="vendor/d3.v7.min.js"></script>', f'<script>{safe(d3)}</script>')
+    html = html.replace('<script type="module" src="js/main.js"></script>',
+                        f'<script>window.__KEPAN_DATA__={data};</script><script>{safe(bundle)}</script>')
+    out = os.path.join(OUT, 'kepan-standalone.html')
+    with open(out, 'w', encoding='utf-8') as f:
+        f.write(html)
+    print(f'已生成 {os.path.relpath(out, ROOT)}（{len(html) // 1024} KB）')
+
+
+if __name__ == '__main__':
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--standalone', action='store_true')
+    ap.add_argument('--serve', action='store_true')
+    a = ap.parse_args()
+    build()
+    if a.standalone:
+        standalone()
+    if a.serve:
+        h = functools.partial(http.server.SimpleHTTPRequestHandler, directory=OUT)
+        print('预览：http://localhost:8000  （Ctrl+C 结束）')
+        http.server.ThreadingHTTPServer(('', 8000), h).serve_forever()
