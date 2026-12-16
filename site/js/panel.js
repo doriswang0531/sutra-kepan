@@ -47,7 +47,7 @@ export class Panel {
     }
     if (n.children?.length) {
       parts.push(`<div class="d-sec"><h4>下分 ${n.children.length} 科</h4><div class="d-kids">${n.children.map(c =>
-        `<button data-node="${esc(c.id)}">${c.label ? `<b>${esc(c.label)}</b>` : ''}<span>${esc(firstLine(c.title))}</span></button>`).join('')}</div></div>`);
+        `<button data-node="${esc(c.id)}">${c.label ? `<b style="color:${this.colorOf(c.id)}">${esc(c.label)}</b>` : ''}<span>${esc(firstLine(c.title))}</span></button>`).join('')}</div></div>`);
     }
     this.detailEl.innerHTML = parts.join('');
     this.detailEl.scrollTop = 0;

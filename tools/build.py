@@ -39,16 +39,18 @@ def collect_data():
 
 def standalone():
     site = os.path.join(ROOT, 'site')
-    bundle = subprocess.run(['npx', '--yes', 'esbuild@0.24.0', os.path.join(site, 'js/main.js'),
+    bundle = subprocess.run([shutil.which('npx') or 'npx', '--yes', 'esbuild@0.24.0', os.path.join(site, 'js/main.js'),
                              '--bundle', '--format=iife', '--minify'],
                             capture_output=True, text=True, check=True).stdout
     html = open(os.path.join(site, 'index.html'), encoding='utf-8').read()
     css = open(os.path.join(site, 'css/app.css'), encoding='utf-8').read()
     d3 = open(os.path.join(site, 'vendor/d3.v7.min.js'), encoding='utf-8').read()
+    occ = open(os.path.join(site, 'vendor/opencc-full.js'), encoding='utf-8').read()
     data = json.dumps(collect_data(), ensure_ascii=False).replace('</', '<\\/')
     safe = lambda s: s.replace('</script', '<\\/script')
     html = html.replace('<link rel="stylesheet" href="css/app.css">', f'<style>{css}</style>')
     html = html.replace('<script src="vendor/d3.v7.min.js"></script>', f'<script>{safe(d3)}</script>')
+    html = html.replace('<script src="vendor/opencc-full.js"></script>', f'<script>{safe(occ)}</script>')
     html = html.replace('<script type="module" src="js/main.js"></script>',
                         f'<script>window.__KEPAN_DATA__={data};</script><script>{safe(bundle)}</script>')
     out = os.path.join(OUT, 'kepan-standalone.html')
@@ -58,6 +60,8 @@ def standalone():
 
 
 if __name__ == '__main__':
+    if hasattr(sys.stdout, 'reconfigure'):
+        sys.stdout.reconfigure(encoding='utf-8')  # Windows 控制台默认编码无法输出中文
     ap = argparse.ArgumentParser()
     ap.add_argument('--standalone', action='store_true')
     ap.add_argument('--serve', action='store_true')

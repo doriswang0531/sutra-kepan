@@ -12,8 +12,10 @@
 <div id="app">
   <!-- 书架（首页） -->
   <section id="home" hidden>
+    <div class="home-togs"><div class="tog" role="group" aria-label="明暗"><button data-theme="light" title="亮色" aria-label="亮色">☀</button><button data-theme="dark" title="暗色" aria-label="暗色">☾</button></div>
+      <div class="tog" role="group" aria-label="简繁"><button data-script="hans" title="简体">简</button><button data-script="hant" title="繁体">繁</button></div></div>
     <div class="home-hero">
-      <div class="hero-mark" aria-hidden="true"></div>
+      <div class="hero-mark" aria-hidden="true"><i></i><i></i><i></i></div>
       <h1>科判导图</h1>
       <p class="hero-sub">以科判为导航 · 以经文为根本 · 以祖师注疏为参考 · 以个人修学为目的</p>
     </div>
@@ -43,11 +45,12 @@
         <button data-mode="list" class="mode-btn" title="大纲列表">大纲</button>
       </div>
       <button class="btn primary" id="tourBtn" title="按讲解路线播放">▶ 讲解</button>
+      <div class="tog" role="group" aria-label="明暗"><button data-theme="light" title="亮色" aria-label="亮色">☀</button><button data-theme="dark" title="暗色" aria-label="暗色">☾</button></div>
+      <div class="tog" role="group" aria-label="简繁"><button data-script="hans" title="简体">简</button><button data-script="hant" title="繁体">繁</button></div>
       <div class="menu">
         <button class="btn ghost" id="menuBtn" aria-haspopup="true" aria-label="更多">⋯</button>
         <div class="menu-pop" id="menuPop" hidden>
           <button data-act="fit">适应屏幕 <kbd>F</kbd></button>
-          <button data-act="theme">切换夜读 / 纸本</button>
           <button data-act="full">全屏投影</button>
           <button data-act="record">录制讲解路线</button>
           <button data-act="png">导出图片 PNG</button>
@@ -125,6 +128,7 @@
 </div>
 <div id="err" class="err" hidden></div>
 <script src="vendor/d3.v7.min.js"></script>
+<script src="vendor/opencc-full.js"></script>
 <script type="module" src="js/main.js"></script>
 </body>
 </html>

@@ -7,6 +7,7 @@ import { MindMap } from './mindmap.js';
 import { Panel, esc } from './panel.js';
 import { buildIndex, search, renderResults } from './search.js';
 import { TourPlayer, TourRecorder } from './tour.js';
+import * as Z from './zh.js';
 
 const $ = id => document.getElementById(id);
 const store = {
@@ -14,7 +15,8 @@ const store = {
   set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* ignore */ } },
 };
 const S = {
-  theme: store.get('kepan.theme', 'dark'),
+  theme: store.get('kepan.theme', matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'),
+  script: store.get('kepan.script', 'hans'),
   mode: store.get('kepan.mode', 'h'),
   workId: null, outlineId: null, work: null, model: null, tours: [], index: [], sel: null, depth: null, tab: 'detail',
 };
@@ -22,8 +24,12 @@ const isNarrow = () => matchMedia('(max-width:760px)').matches;
 let mm, panel, player, recorder;
 
 /* ============ 启动 ============ */
-function init() {
+async function init() {
   document.documentElement.dataset.theme = S.theme;
+  Z.setScript(S.script);
+  document.documentElement.lang = S.script === 'hant' ? 'zh-Hant' : 'zh-Hans';
+  try { Z.setOverrides(await D.loadJSON('zh-overrides.json')); } catch (e) { console.warn('简繁保护表载入失败', e); }
+  Z.watchUI();
   mm = new MindMap($('map'), { onClick: nodeClick, onToggle: id => toggle(id) });
   mm.setTheme(S.theme);
   mm.layout = S.mode === 'radial' ? 'radial' : 'h';
@@ -94,14 +100,14 @@ async function openOutline(w, o, q) {
     const text = outline.textBinding ? await D.getText(w, outline.textBinding) : null;
     const tours = (await Promise.all((work.tours || []).map(t => D.getTour(w, t).catch(() => null)))).filter(t => t && t.outline === o);
     const allOutlines = await Promise.all(work.outlines.map(id => D.getOutline(w, id)));
-    Object.assign(S, { workId: w, outlineId: o, work, tours, sel: null, model: buildModel(outline, text) });
+    Object.assign(S, { workId: w, outlineId: o, work, tours, sel: null, raw: { outline, text }, model: buildModel(Z.zhData(outline), Z.zhData(text)) });
     S.index = buildIndex(S.model);
     player.model = S.model;
     recorder.bind(S.model, o, w);
 
     document.title = `${work.shortTitle || work.title} · ${outline.title}`;
     $('workTitle').textContent = work.shortTitle || work.title;
-    $('outlineSelect').innerHTML = allOutlines.map(x => `<option value="${esc(x.id)}" ${x.id === o ? 'selected' : ''}>${esc(x.title)}</option>`).join('');
+    $('outlineSelect').innerHTML = allOutlines.map(x => `<option value="${esc(x.id)}" ${x.id === o ? 'selected' : ''}>${esc(Z.zh(x.title))}</option>`).join('');
     $('demoBadge').hidden = outline.status !== 'demo';
     $('tourSelect').innerHTML = tours.map(t => `<option value="${esc(t.id)}">${esc(t.title)}</option>`).join('');
     $('tourBtn').disabled = false;
@@ -260,6 +266,11 @@ function wireUI() {
   $('tourSelect').onchange = e => openTour(e.target.value, 0, true);
   $('recClose').onclick = () => recorder.end();
   $('panelHandle').onclick = () => $('panel').classList.toggle('min');
+  document.querySelectorAll('.tog').forEach(t => (t.onclick = e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.theme) setTheme(b.dataset.theme); else setScript(b.dataset.script);
+  }));
+  syncToggles();
 
   $('listView').onclick = e => {
     const t = e.target.closest('[data-tog]');
@@ -275,7 +286,6 @@ function wireUI() {
     const act = e.target.closest('button')?.dataset.act;
     $('menuPop').hidden = true;
     if (act === 'fit') mm.fitAll();
-    if (act === 'theme') toggleTheme();
     if (act === 'full') present();
     if (act === 'record') { recorder.start(); toast('录制开始：依讲解顺序点击节点'); }
     if (act === 'png') exportImage('png');
@@ -334,8 +344,39 @@ function wireUI() {
   addEventListener('resize', () => { if (!$('tourBar').hidden) mm.bottomPad = $('tourBar').offsetHeight + 24; });
 }
 
-function toggleTheme() {
-  S.theme = S.theme === 'dark' ? 'light' : 'dark';
+function syncToggles() {
+  document.querySelectorAll('.tog button').forEach(b => {
+    const on = b.dataset.theme ? b.dataset.theme === S.theme : b.dataset.script === S.script;
+    b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
+  });
+}
+
+/** 简繁切换：重建模型（保留展开状态、选中节点与镜头位置） */
+function setScript(sc) {
+  if (sc === S.script) return;
+  S.script = sc; store.set('kepan.script', sc);
+  Z.setScript(sc);
+  document.documentElement.lang = sc === 'hant' ? 'zh-Hant' : 'zh-Hans';
+  syncToggles();
+  Z.refreshUI();
+  if (!S.model || $('viewer').hidden) return;
+  const exp = new Set(mm.expanded), sel = S.sel;
+  S.model = buildModel(Z.zhData(S.raw.outline), Z.zhData(S.raw.text));
+  S.index = buildIndex(S.model);
+  player.model = S.model;
+  recorder.model = S.model;
+  mm.setModel(S.model);
+  mm.expanded = exp; mm.selected = sel;
+  panel.setModel(S.model, S.work);
+  if ($('searchInput').value.trim()) $('searchInput').oninput(); else draw(false);
+  select(sel, { render: false });
+  if (S.tab === 'text') panel.highlightText(sel, false);
+}
+
+function setTheme(th) {
+  if (th === S.theme) return;
+  S.theme = th;
+  syncToggles();
   store.set('kepan.theme', S.theme);
   document.documentElement.dataset.theme = S.theme;
   mm.setTheme(S.theme);

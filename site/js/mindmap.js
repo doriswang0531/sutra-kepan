@@ -1,27 +1,34 @@
 // 科判导图渲染器（D3 + SVG）
 // - 两种布局：横向（h，类似 XMind 逻辑图）与放射（radial）
-// - 展开 / 收起带动画；概要括号（groups）；选中路径流光；讲解聚焦（其余变暗）
+// - 展开 / 收起带动画；括号式圆角连线；概要括号（groups）；讲解聚焦（其余变暗）
 // - 颜色全部写在 SVG 属性上，方便导出 PNG / SVG
 import { firstLine } from './model.js';
 
 const d3 = window.d3;
 
 export const THEMES = {
-  dark: {
-    bg: '#0d121c', text: '#ece6d8', muted: '#a29c8f', card: '#141b28',
-    branch: ['#ec7c5b', '#e6b450', '#5cc493', '#6fa8ee', '#b892e6', '#e683b2'],
-    root: ['#f7de9b', '#c9953a'], rootText: '#24190a', sel: '#ffd77a', linkOpacity: 0.8, glow: true,
-  },
+  // 亮色：XMind「Energy」原样（见 docs/reference/xmind-theme.json）
   light: {
-    bg: '#f3ecdd', text: '#2b2925', muted: '#77705f', card: '#fffdf8',
-    branch: ['#b4532f', '#9c6a12', '#3b7a50', '#2f659f', '#76509f', '#a3466e'],
-    root: ['#43566e', '#25344a'], rootText: '#fff8e8', sel: '#c8871a', linkOpacity: 0.85, glow: false,
+    bg: '#FFFFFF', text: '#0D0D0D', muted: '#6B6B6B', card: '#FFFFFF', longFill: '#F2F2F2',
+    branch: ['#F22816', '#F2B807', '#233ED9', '#FF6F00', '#A34075', '#1A9E5C'],
+    root: ['#1A227E', '#1A227E'], rootText: '#FFFFFF', summary: '#233ED9', hit: '#F2B807', accent: '#233ED9',
+    sel: '#233ED9', linkOpacity: 1, glow: false,
+  },
+  // 暗色：同色相调亮
+  dark: {
+    bg: '#1C1D21', text: '#ECECEC', muted: '#9A9A9A', card: '#1C1D21', longFill: '#2A2B30',
+    branch: ['#FF4A3A', '#F2B807', '#5B74FF', '#FF8A33', '#C45E97', '#2FBF75'],
+    root: ['#3949AB', '#3949AB'], rootText: '#FFFFFF', summary: '#5B74FF', hit: '#F2B807', accent: '#5B74FF',
+    sel: '#5B74FF', linkOpacity: 1, glow: false,
   },
 };
 
 const SERIF = '"Noto Serif SC","Source Han Serif SC","Noto Serif CJK SC","Songti SC","STSong","SimSun",serif';
 const SANS = '"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",sans-serif';
-const HGAP = 66;
+const STUB = 10;   // 展开按钮之后到主干的引线
+const TWIG = 16;   // 主干到子节点的横枝
+const BADGE = 17;  // 节点右缘到展开按钮外缘
+const HGAP = BADGE + STUB + TWIG;
 const mix = (a, b, t) => d3.interpolateRgb(a, b)(t);
 
 const mctx = document.createElement('canvas').getContext('2d');
@@ -49,11 +56,12 @@ function wrap(s, size, maxW, maxLines) {
   return lines;
 }
 
-function style(depth, radial) {
-  if (depth === 0) return { fs: 23, fw: 700, px: 24, py: 15, maxW: 380, sub: 14, rx: 16 };
-  if (depth === 1) return { fs: 18, fw: 700, px: 16, py: 11, maxW: radial ? 190 : 330, sub: 13, rx: 12 };
-  if (depth === 2) return { fs: 16, fw: 600, px: 14, py: 9, maxW: radial ? 160 : 310, sub: 12.5, rx: 10 };
-  return { fs: 14.5, fw: 500, px: 12, py: 8, maxW: radial ? 136 : 290, sub: 12, rx: 9 };
+const LONG = 20; // 标题超过约 20 字 → XMind 式长文字块
+function style(depth, radial, long) {
+  if (depth === 0) return { fs: 24, fw: 700, px: 20, py: 12, maxW: 380, sub: 13, rx: 6, lines: 1 };
+  if (long) return { fs: 12.5, fw: 400, px: 10, py: 8, maxW: radial ? 200 : 260, sub: 11.5, rx: 4, lines: 4, long: true };
+  if (depth === 1) return { fs: 18, fw: 700, px: 6, py: 6, maxW: radial ? 190 : 330, sub: 12.5, rx: 6, lines: 1 };
+  return { fs: 14, fw: 400, px: 6, py: 5, maxW: radial ? 150 : 290, sub: 12, rx: 6, lines: 1 };
 }
 
 export class MindMap {
@@ -70,23 +78,18 @@ export class MindMap {
     this.bottomPad = 0;
 
     this.svg = d3.select(el).append('svg').attr('role', 'img');
-    const defs = this.svg.append('defs');
-    const f = defs.append('filter').attr('id', 'glow').attr('x', '-40%').attr('y', '-60%').attr('width', '180%').attr('height', '220%');
-    f.append('feGaussianBlur').attr('stdDeviation', 7).attr('result', 'b');
-    const fm = f.append('feMerge'); fm.append('feMergeNode').attr('in', 'b'); fm.append('feMergeNode').attr('in', 'SourceGraphic');
-    const g = defs.append('linearGradient').attr('id', 'rootGrad').attr('x1', 0).attr('y1', 0).attr('x2', 0).attr('y2', 1);
-    this.rootStops = [g.append('stop').attr('offset', 0), g.append('stop').attr('offset', 1)];
-
     this.gz = this.svg.append('g');
     this.gGroups = this.gz.append('g');
     this.gLinks = this.gz.append('g');
+    this.gBr = this.gz.append('g');
+    this.gSel = this.gz.append('g');
     this.gNodes = this.gz.append('g');
     this.zoom = d3.zoom().scaleExtent([0.12, 3]).on('zoom', e => this.gz.attr('transform', e.transform));
     this.svg.call(this.zoom).on('dblclick.zoom', null);
   }
 
   setModel(model) { this.model = model; this.clear(); }
-  clear() { this.pos.clear(); [this.gGroups, this.gLinks, this.gNodes].forEach(g => g.selectAll('*').remove()); }
+  clear() { this.pos.clear(); [this.gGroups, this.gLinks, this.gBr, this.gSel, this.gNodes].forEach(g => g.selectAll('*').remove()); }
   setTheme(name) { this.theme = THEMES[name] || THEMES.dark; }
 
   /* ---------- 展开状态 ---------- */
@@ -116,21 +119,38 @@ export class MindMap {
 
   /* ---------- 尺寸测量 ---------- */
   measure(n) {
-    const radial = this.layout === 'radial';
-    const s = style(n.depth, radial), d = n.data;
-    const chipW = d.label ? tw(d.label, 12, 700, SANS) + 14 : 0;
-    const gap = chipW ? 8 : 0;
-    const ls = n.depth <= 1 ? 1.5 : 0.5;
-    const t = clip(firstLine(d.title), s.fs, s.fw, s.maxW - chipW - gap, SERIF, ls);
+    const radial = this.layout === 'radial', d = n.data;
+    const title = firstLine(d.title);
+    const s = style(n.depth, radial, n.depth > 0 && [...title].length > LONG);
+    const lw = d.label ? tw(d.label, s.fs, 700, SERIF) : 0;
+    const gap = lw ? s.fs * 0.4 : 0;
+    const ls = n.depth <= 1 ? 1 : 0.3;
+    const lines = s.long
+      ? wrap(title, s.fs, s.maxW - lw - gap, s.lines)
+      : [clip(title, s.fs, s.fw, s.maxW - lw - gap, SERIF, ls)];
+    const lh = s.fs * 1.45;
     const sub = !radial && d.subtitle ? clip(d.subtitle, s.sub, 400, s.maxW) : null;
-    const w = Math.max(chipW + gap + tw(t, s.fs, s.fw, SERIF, ls), sub ? tw(sub, s.sub) : 0) + s.px * 2;
-    const h = s.fs * 1.3 + (sub ? s.sub * 1.4 + 3 : 0) + s.py * 2;
-    n.box = { w, h, t, sub, chipW, gap, s };
+    const tW = Math.max(...lines.map(l => tw(l, s.fs, s.fw, SERIF, ls)));
+    const w = Math.max(lw + gap + tW, sub ? tw(sub, s.sub) : 0) + s.px * 2;
+    const h = lh * lines.length + (sub ? s.sub * 1.4 + 2 : 0) + s.py * 2;
+    n.box = { w, h, lines, lh, sub, lw, gap, ls, s };
   }
 
   layoutH(root) {
-    d3.tree().nodeSize([1, 1])
-      .separation((a, b) => (a.box.h + b.box.h) / 2 + (a.parent === b.parent ? 14 : 30))(root);
+    // XMind 式：子树按高度纵向堆叠，父节点居中于子节点，保证不重叠
+    const GAP = 8;
+    const span = n => (n.span = n.children
+      ? Math.max(n.box.h, n.children.reduce((t, c) => t + span(c), 0) + GAP * (n.children.length - 1))
+      : n.box.h);
+    span(root);
+    const place = (n, top) => {
+      if (!n.children) { n.x = top + n.span / 2; return; }
+      const inner = n.children.reduce((t, c) => t + c.span, 0) + GAP * (n.children.length - 1);
+      let y = top + (n.span - inner) / 2;
+      for (const c of n.children) { place(c, y); y += c.span + GAP; }
+      n.x = (n.children[0].x + n.children[n.children.length - 1].x) / 2;
+    };
+    place(root, 0);
     root.each(n => {
       n.py = n.x;
       n.px = n.parent ? n.parent.px + n.parent.box.w + HGAP : 0;
@@ -166,15 +186,63 @@ export class MindMap {
     if (this.layout === 'radial') {
       return d3.linkRadial().angle(d => d.a).radius(d => d.r)({ source: s, target: t });
     }
-    const x0 = s.ox + (s.hasKids ? 10 : 0), y0 = s.oy, x1 = t.ix, y1 = t.iy, mx = (x0 + x1) / 2;
+    const x0 = s.ox + (s.hasKids ? 17 : 0), y0 = s.oy, x1 = t.ix, y1 = t.iy, mx = (x0 + x1) / 2;
     return `M${x0},${y0}C${mx},${y0} ${mx},${y1} ${x1},${y1}`;
+  }
+
+  /* ---------- 括号式连线（横向） ---------- */
+  // 每个父节点一条 path：引线 + 竖直主干（两端圆角）+ 横枝。根节点各一级分支颜色不同，主干按分支切段，互不重叠。
+  brackets(root) {
+    const out = [];
+    for (const p of root.descendants()) {
+      const kids = p.children; if (!kids?.length) continue;
+      const x0 = p.ox + BADGE, tx = x0 + STUB, py = p.oy;
+      const w = p.depth === 0 ? 3 : 2, hw = w / 2;
+      if (kids.length === 1) {
+        const c = kids[0];
+        out.push({ key: p.data.id, parent: p, color: c.color, width: w, ids: [p.data.id, c.data.id],
+          d: Math.abs(c.iy - py) < 0.5 ? `M${x0},${py}H${c.ix}` : this.elbow(p, c) });
+        continue;
+      }
+      const ys = kids.map(k => k.iy);
+      const gapMin = d3.min(ys.slice(1).map((y, i) => y - ys[i]));
+      const r = Math.max(1, Math.min(8, gapMin / 2));
+      const yA = ys[0], yB = ys[ys.length - 1];
+      const twig = k => `M${tx + hw},${k.iy}H${k.ix}`;
+      if (p.depth > 0) {
+        // 引线；主干一笔画成：顶端横枝 → 圆角 → 竖线 → 圆角 → 底端横枝；中间横枝从主干引出
+        let d = `M${x0},${py}H${tx - hw}` + `M${kids[0].ix},${yA}H${tx + r}Q${tx},${yA} ${tx},${yA + r}V${yB - r}Q${tx},${yB} ${tx + r},${yB}H${kids[kids.length - 1].ix}`;
+        for (const k of kids.slice(1, -1)) d += twig(k);
+        out.push({ key: p.data.id, parent: p, color: kids[0].color, width: w, ids: [p.data.id, ...kids.map(k => k.data.id)], d });
+      } else {
+        // 根：每个一级分支一段，主干从"离根更近的上一个分支"画到本分支
+        const above = kids.filter(k => k.iy < py), below = kids.filter(k => k.iy >= py);
+        const near = [...kids].sort((a, b) => Math.abs(a.iy - py) - Math.abs(b.iy - py))[0];
+        out.push({ key: p.data.id + '#stub', parent: p, color: near.color, width: w, ids: [p.data.id, near.data.id], d: `M${x0},${py}H${tx - hw}` });
+        const seg = (k, fromY, isEnd) => {
+          const dir = Math.sign(k.iy - fromY) || 1;
+          let d = isEnd
+            ? `M${tx},${fromY}V${k.iy - dir * r}Q${tx},${k.iy} ${tx + r},${k.iy}H${k.ix}`
+            : `M${tx},${fromY}V${k.iy}M${tx + hw},${k.iy}H${k.ix}`;
+          out.push({ key: k.data.id, parent: p, color: k.color, width: w, ids: [k.data.id], d });
+        };
+        [...above].reverse().forEach((k, i, arr) => seg(k, i === 0 ? py : arr[i - 1].iy, i === arr.length - 1));
+        below.forEach((k, i, arr) => seg(k, i === 0 ? py : arr[i - 1].iy, i === arr.length - 1));
+      }
+    }
+    return out;
+  }
+  // 父 → 某一子的单条圆角折线（单子节点、选中路径用）
+  elbow(p, c) {
+    const x0 = p.ox + BADGE, tx = x0 + STUB, py = p.oy, y = c.iy;
+    if (Math.abs(y - py) < 0.5) return `M${x0},${py}H${c.ix}`;
+    const dir = Math.sign(y - py), r = Math.min(8, Math.abs(y - py) / 2);
+    return `M${x0},${py}H${tx - r}Q${tx},${py} ${tx},${py + dir * r}V${y - dir * r}Q${tx},${y} ${tx + r},${y}H${c.ix}`;
   }
 
   /* ---------- 渲染 ---------- */
   render({ animate = true } = {}) {
     const T = this.theme, self = this, M = this.model;
-    this.rootStops[0].attr('stop-color', T.root[0]);
-    this.rootStops[1].attr('stop-color', T.root[1]);
     const root = d3.hierarchy(M.root, d => (this.expanded.has(d.id) ? d.children : null));
     root.each(n => { this.measure(n); n.hasKids = !!n.data.children?.length; n.color = this.colorOf(n.data.id); });
     if (this.layout === 'radial') this.layoutRadial(root); else this.layoutH(root);
@@ -189,20 +257,52 @@ export class MindMap {
     const op = id => (this.focus && !this.focus.has(id) ? 0.2 : 1);
 
     // —— 连线 ——
-    const links = this.gLinks.selectAll('path.link').data(root.links(), d => d.target.data.id);
-    links.enter().append('path').attr('class', 'link').attr('fill', 'none').attr('stroke-linecap', 'round')
-      .attr('d', d => { const p = prevOf(d.source.data.id) || d.source; return this.linkPath(p, p); })
-      .attr('stroke-opacity', 0)
-      .merge(links)
-      .classed('flow', d => selPath.has(d.target.data.id))
-      .attr('stroke', d => d.target.color)
-      .attr('stroke-width', d => Math.max(1.5, 5.2 - d.target.depth * 0.9) + (selPath.has(d.target.data.id) ? 1.2 : 0))
-      .transition(tr)
-      .attr('d', d => this.linkPath(d.source, d.target))
-      .attr('stroke-opacity', d => T.linkOpacity * op(d.target.data.id));
-    links.exit().transition(tr)
-      .attr('d', d => { const p = nowOf(d.source.data.id) || d.source; return this.linkPath(p, p); })
-      .attr('stroke-opacity', 0).remove();
+    if (this.layout === 'radial') {
+      this.gBr.selectAll('*').remove();
+      const links = this.gLinks.selectAll('path.link').data(root.links(), d => d.target.data.id);
+      links.enter().append('path').attr('class', 'link').attr('fill', 'none').attr('stroke-linecap', 'round')
+        .attr('d', d => { const p = prevOf(d.source.data.id) || d.source; return this.linkPath(p, p); })
+        .attr('stroke-opacity', 0)
+        .merge(links)
+        .attr('stroke', d => d.target.color)
+        .attr('stroke-width', d => (d.source.depth === 0 ? 3 : 2) + (selPath.has(d.target.data.id) ? 1 : 0))
+        .transition(tr)
+        .attr('d', d => this.linkPath(d.source, d.target))
+        .attr('stroke-opacity', d => op(d.target.data.id));
+      links.exit().transition(tr)
+        .attr('d', d => { const p = nowOf(d.source.data.id) || d.source; return this.linkPath(p, p); })
+        .attr('stroke-opacity', 0).remove();
+    } else {
+      this.gLinks.selectAll('path.link').remove();
+      const items = this.brackets(root);
+      const opOf = it => (it.ids.some(id => op(id) === 1) ? 1 : 0.2);
+      const shift = it => {
+        const p = prevOf(it.parent.data.id), n = it.parent;
+        return p && this.pos.has(it.parent.data.id) ? null : p ? `translate(${p.ox - n.ox},${p.oy - n.oy})` : null;
+      };
+      const br = this.gBr.selectAll('path.br').data(items, it => it.key);
+      br.enter().append('path').attr('class', 'br').attr('fill', 'none').attr('stroke-linecap', 'butt').attr('stroke-linejoin', 'round')
+        .attr('d', it => it.d).attr('transform', shift).attr('stroke-opacity', 0)
+        .merge(br)
+        .attr('stroke', it => it.color).attr('stroke-width', it => it.width)
+        .transition(tr)
+        .attr('d', it => it.d).attr('transform', null)
+        .attr('stroke-opacity', opOf);
+      br.exit().transition(tr).attr('stroke-opacity', 0).remove();
+      // 选中路径：在括号上叠一条加粗 1px 的同色线
+      const selItems = [];
+      for (const id of selPath) {
+        const n = this.byId.get(id);
+        if (n?.parent) selItems.push({ key: id, d: this.elbow(n.parent, n), color: n.color, width: (n.parent.depth === 0 ? 3 : 2) + 1, id });
+      }
+      const sp = this.gSel.selectAll('path').data(selItems, it => it.key);
+      sp.enter().append('path').attr('fill', 'none').attr('stroke-linecap', 'butt').attr('stroke-linejoin', 'round')
+        .attr('stroke-opacity', 0).attr('d', it => it.d)
+        .merge(sp)
+        .attr('stroke', it => it.color).attr('stroke-width', it => it.width)
+        .transition(tr).attr('d', it => it.d).attr('stroke-opacity', it => op(it.id));
+      sp.exit().remove();
+    }
 
     // —— 节点 ——
     const nodes = this.gNodes.selectAll('g.node').data(this.nodes, d => d.data.id);
@@ -212,7 +312,8 @@ export class MindMap {
         return p ? `translate(${p.ox},${p.oy - d.box.h / 2}) scale(.6)` : `translate(${d.tx},${d.ty})`;
       });
     enter.append('rect').attr('class', 'bg');
-    enter.append('rect').attr('class', 'chip');
+    enter.append('rect').attr('class', 'hl');
+    enter.append('rect').attr('class', 'hov');
     enter.append('text').attr('class', 'chipt');
     enter.append('text').attr('class', 'title');
     enter.append('text').attr('class', 'sub');
@@ -249,42 +350,43 @@ export class MindMap {
   paint(g, d) {
     const T = this.theme, b = d.box, s = b.s, c = d.color, depth = d.depth;
     const id = d.data.id, sel = id === this.selected, hit = this.matches.has(id);
-    let fill, stroke, text, chipFill, chipText, sw = 1.2;
-    if (depth === 0) { fill = 'url(#rootGrad)'; stroke = T.root[1]; text = T.rootText; chipFill = 'rgba(255,255,255,.25)'; chipText = T.rootText; }
-    else if (depth === 1) { fill = c; stroke = mix(c, '#000', 0.15); text = '#fff'; chipFill = 'rgba(255,255,255,.24)'; chipText = '#fff'; }
-    else if (depth === 2) { fill = mix(T.card, c, T.glow ? 0.3 : 0.2); stroke = c; text = T.text; chipFill = c; chipText = '#fff'; sw = 1.5; }
-    else { fill = mix(T.card, c, T.glow ? 0.1 : 0.05); stroke = mix(T.card, c, 0.55); text = T.text; chipFill = mix(T.card, c, 0.3); chipText = T.glow ? mix(c, '#fff', 0.35) : mix(c, '#000', 0.2); }
-    if (sel) { stroke = T.sel; sw = 2.6; }
-    else if (hit) { stroke = T.sel; sw = 2; }
-
-    g.select('.bg').attr('width', b.w).attr('height', b.h).attr('rx', s.rx)
-      .attr('fill', fill).attr('stroke', stroke).attr('stroke-width', sw)
-      .attr('stroke-dasharray', hit && !sel ? '5 3' : null)
-      .attr('filter', (T.glow && depth <= 1) || sel ? 'url(#glow)' : null);
-    const cy = s.py + s.fs * 0.65;
-    g.select('.chip').attr('display', d.data.label ? null : 'none')
-      .attr('x', s.px).attr('y', cy - 10).attr('width', b.chipW).attr('height', 20).attr('rx', 10).attr('fill', chipFill);
+    const isRoot = depth === 0;
+    const text = isRoot ? T.rootText : T.text;
+    // 底：只有根节点与长文字块有底色；其余无框
+    g.select('.bg').attr('width', b.w).attr('height', b.h).attr('rx', s.rx).attr('stroke', 'none')
+      .attr('fill', isRoot ? T.root[0] : s.long ? T.longFill : this.layout === 'radial' ? T.bg : 'none'); // 放射：画布色底遮住穿过的连线
+    // 选中 / 命中浅底
+    const hl = sel ? [c, 0.12] : hit ? [T.hit, 0.3] : null;
+    g.select('.hl').attr('width', b.w).attr('height', b.h).attr('rx', s.rx)
+      .attr('display', hl && !isRoot ? null : 'none')
+      .attr('fill', hl ? hl[0] : 'none').attr('fill-opacity', hl ? hl[1] : 0);
+    g.select('.hov').attr('width', b.w).attr('height', b.h).attr('rx', s.rx)
+      .attr('fill', isRoot ? '#fff' : c).attr('fill-opacity', 0.06).attr('opacity', 0); // 写在属性上：导出图片时不显示
+    const y0 = s.py + b.lh / 2;
     g.select('.chipt').attr('display', d.data.label ? null : 'none')
-      .attr('x', s.px + b.chipW / 2).attr('y', cy).attr('text-anchor', 'middle').attr('dominant-baseline', 'central')
-      .attr('font-family', SANS).attr('font-size', 12).attr('font-weight', 700).attr('fill', chipText).text(d.data.label || '');
-    g.select('.title').attr('x', s.px + b.chipW + b.gap).attr('y', cy).attr('dominant-baseline', 'central')
+      .attr('x', s.px).attr('y', y0).attr('dominant-baseline', 'central')
+      .attr('font-family', SERIF).attr('font-size', s.fs).attr('font-weight', 700)
+      .attr('fill', isRoot ? T.rootText : c).text(d.data.label || '');
+    const tx = s.px + b.lw + b.gap;
+    const tt = g.select('.title').attr('x', tx).attr('y', y0).attr('dominant-baseline', 'central')
       .attr('font-family', SERIF).attr('font-size', s.fs).attr('font-weight', s.fw).attr('fill', text)
-      .attr('letter-spacing', depth <= 1 ? 1.5 : 0.5).text(b.t);
+      .attr('letter-spacing', b.ls).text(null);
+    b.lines.forEach((l, i) => tt.append('tspan').attr('x', tx).attr('y', y0 + i * b.lh).text(l));
     g.select('.sub').attr('display', b.sub ? null : 'none')
-      .attr('x', s.px).attr('y', s.py + s.fs * 1.3 + 3 + s.sub * 0.7).attr('dominant-baseline', 'central')
-      .attr('font-family', SERIF).attr('font-size', s.sub).attr('fill', depth === 1 ? 'rgba(255,255,255,.85)' : T.muted).text(b.sub || '');
+      .attr('x', s.px).attr('y', s.py + b.lh * b.lines.length + 2 + s.sub * 0.7).attr('dominant-baseline', 'central')
+      .attr('font-family', SERIF).attr('font-size', s.sub).attr('fill', isRoot ? 'rgba(255,255,255,.8)' : T.muted).text(b.sub || '');
     const hasNote = !!d.data.note, hasText = this.model.get(id)?.own.size > 0;
     g.select('.dot').attr('display', hasNote || hasText ? null : 'none')
-      .attr('cx', b.w - 7).attr('cy', 7).attr('r', 3)
-      .attr('fill', hasNote ? T.sel : (depth === 1 ? '#fff' : c)).attr('opacity', 0.9);
+      .attr('cx', b.w - 2).attr('cy', 3).attr('r', 2.5)
+      .attr('fill', isRoot ? T.rootText : c).attr('opacity', 0.8);
     const bd = g.select('.badge').attr('display', d.hasKids ? null : 'none')
-      .attr('transform', this.layout === 'radial' ? `translate(${b.w / 2},${b.h})` : `translate(${b.w},${b.h / 2})`);
+      .attr('transform', this.layout === 'radial' ? `translate(${b.w / 2},${b.h})` : `translate(${b.w + 9},${b.h / 2})`);
     const open = this.expanded.has(id);
     const n = d.data.children?.length || 0;
-    bd.select('circle').attr('r', 10).attr('fill', open ? T.card : c).attr('stroke', c).attr('stroke-width', 1.5);
+    bd.select('circle').attr('r', 8).attr('fill', T.bg).attr('stroke', c).attr('stroke-width', 1.5);
     bd.select('text').attr('text-anchor', 'middle').attr('dominant-baseline', 'central')
-      .attr('font-family', SANS).attr('font-size', open ? 14 : 11).attr('font-weight', 700)
-      .attr('fill', open ? c : '#fff').text(open ? '−' : n);
+      .attr('font-family', SANS).attr('font-size', open ? 12 : 10).attr('font-weight', 700)
+      .attr('fill', c).text(open ? '−' : n);
     const full = (d.data.label ? d.data.label + ' ' : '') + d.data.title + (d.data.subtitle ? '｜' + d.data.subtitle : '');
     g.select('title').text(full);
   }
@@ -301,20 +403,21 @@ export class MindMap {
         if (!kids.length) continue;
         const top = d3.min(kids, k => k.ty) - 2;
         const bot = d3.max(kids, k => k.ty + k.box.h) + 2;
-        const right = d3.max(kids.flatMap(k => k.descendants()), k => k.tx + k.box.w + (k.hasKids ? 12 : 0)) + 14;
-        const c = g.color || n.color;
-        const w = Math.min(11, (bot - top) / 4), m = (top + bot) / 2;
+        const right = d3.max(kids.flatMap(k => k.descendants()), k => k.tx + k.box.w + (k.hasKids ? BADGE : 0)) + 10;
+        const c = g.color || T.summary;
+        const h = bot - top, m = (top + bot) / 2;
+        const bulge = Math.min(12, Math.max(5, h / 8));
+        const R = (h * h / 4 + bulge * bulge) / (2 * bulge);
         const op = this.focus && !this.focus.has(n.data.id) ? 0.2 : 1;
         const gg = this.gGroups.append('g').attr('opacity', 0);
         gg.append('path').attr('fill', 'none').attr('stroke', c).attr('stroke-width', 2).attr('stroke-linecap', 'round')
-          .attr('d', `M${right},${top}Q${right + w},${top} ${right + w},${top + w}L${right + w},${m - w}Q${right + w},${m} ${right + 2 * w},${m}Q${right + w},${m} ${right + w},${m + w}L${right + w},${bot - w}Q${right + w},${bot} ${right},${bot}`);
+          .attr('d', `M${right},${top}A${R},${R} 0 0 1 ${right},${bot}`);
         const lines = wrap(g.title, 13, 250, 4);
-        const lw = d3.max(lines, l => tw(l, 13)) + 20, lh = lines.length * 19 + 12;
-        const lx = right + 2 * w + 8, ly = m - lh / 2;
-        gg.append('rect').attr('x', lx).attr('y', ly).attr('width', lw).attr('height', lh).attr('rx', 9)
-          .attr('fill', mix(T.card, c, 0.22)).attr('stroke', c).attr('stroke-width', 1.2);
-        lines.forEach((l, i) => gg.append('text').attr('x', lx + 10).attr('y', ly + 6 + 19 * i + 10)
-          .attr('dominant-baseline', 'central').attr('font-family', SERIF).attr('font-size', 13).attr('fill', T.text).text(l));
+        const lw = d3.max(lines, l => tw(l, 13)) + 20, lh = lines.length * 19 + 10;
+        const lx = right + bulge + 8, ly = m - lh / 2;
+        gg.append('rect').attr('x', lx).attr('y', ly).attr('width', lw).attr('height', lh).attr('rx', 6).attr('fill', c);
+        lines.forEach((l, i) => gg.append('text').attr('x', lx + 10).attr('y', ly + 5 + 19 * i + 9.5)
+          .attr('dominant-baseline', 'central').attr('font-family', SERIF).attr('font-size', 13).attr('fill', '#FFFFFF').text(l));
         gg.append('title').text(g.title);
         gg.transition().delay(dur * 0.6).duration(400).attr('opacity', op);
       }

@@ -3,6 +3,7 @@
 //   { kind: 'node'|'text', node, snippet, field }
 import { esc } from './panel.js';
 import { firstLine } from './model.js';
+import { norm } from './zh.js';
 
 export function buildIndex(model) {
   const items = [];
@@ -22,10 +23,12 @@ export function buildIndex(model) {
 export function search(index, q, limit = 60) {
   q = q.trim();
   if (!q) return [];
-  const ql = q.toLowerCase();
+  // 简繁归一：查询词与被检索文字都转成同一字形再比对（搜简体能找到繁体）
+  const ql = norm(q).toLowerCase();
   const out = [];
   for (const it of index) {
-    const pos = it.text.toLowerCase().indexOf(ql);
+    it.norm ??= norm(it.text).toLowerCase();
+    const pos = it.norm.indexOf(ql);
     if (pos >= 0) { out.push({ ...it, pos, len: q.length }); if (out.length >= limit) break; }
   }
   return out;
@@ -39,7 +42,7 @@ export function snippet(r, radius = 18) {
 }
 
 export function renderResults(el, results, model) {
-  if (!results.length) { el.innerHTML = '<div class="empty">没有找到。（目前是精确字串检索，繁简需一致）</div>'; return; }
+  if (!results.length) { el.innerHTML = '<div class="empty">没有找到。（精确字串检索，简繁通用）</div>'; return; }
   const nodes = results.filter(r => r.kind === 'node'), texts = results.filter(r => r.kind === 'text');
   const row = r => {
     const path = model.get(r.node).path.slice(1).map(p => model.get(p).node.label || firstLine(model.get(p).node.title)).join(' › ');

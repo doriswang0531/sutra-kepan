@@ -1,0 +1,255 @@
+{
+  "map": {
+    "id": "lQ95IYKUHOEN",
+    "properties": {
+      "svg:fill": "#FFFFFF",
+      "multi-line-colors": "#F22816 #F2B807 #233ED9",
+      "color-list": "#FFFFFF #F2F2F2 #F22816 #F2B807 #233ED9 #0D0D0D",
+      "line-tapered": "none"
+    }
+  },
+  "centralTopic": {
+    "id": "A0oFiPwJe28q",
+    "properties": {
+      "fo:font-family": "Droid Serif",
+      "fo:font-size": "30pt",
+      "fo:font-weight": "400",
+      "fo:font-style": "normal",
+      "fo:color": "inherited",
+      "fo:text-transform": "manual",
+      "fo:text-decoration": "none",
+      "fo:text-align": "center",
+      "svg:fill": "#0D0D0D",
+      "fill-pattern": "solid",
+      "line-width": "3pt",
+      "line-color": "#0D0D0D",
+      "line-pattern": "solid",
+      "border-line-color": "inherited",
+      "border-line-width": "inherited",
+      "border-line-pattern": "inherited",
+      "shape-class": "org.xmind.topicShape.roundedRect",
+      "line-class": "org.xmind.branchConnection.roundedElbow",
+      "arrow-end-class": "org.xmind.arrowShape.none",
+      "alignment-by-level": "inactived"
+    }
+  },
+  "mainTopic": {
+    "id": "8wfNKyzL91NY",
+    "properties": {
+      "fo:font-family": "Droid Serif",
+      "fo:font-size": "18pt",
+      "fo:font-weight": "400",
+      "fo:font-style": "normal",
+      "fo:color": "inherited",
+      "fo:text-transform": "manual",
+      "fo:text-decoration": "none",
+      "fo:text-align": "left",
+      "svg:fill": "inherited",
+      "fill-pattern": "none",
+      "line-width": "inherited",
+      "line-color": "inherited",
+      "line-pattern": "inherited",
+      "border-line-color": "inherited",
+      "border-line-width": "0pt",
+      "border-line-pattern": "inherited",
+      "shape-class": "org.xmind.topicShape.roundedRect",
+      "line-class": "org.xmind.branchConnection.roundedElbow",
+      "arrow-end-class": "inherited",
+      "alignment-by-level": "inherited"
+    }
+  },
+  "subTopic": {
+    "id": "zIP3Cijq2Wjq",
+    "properties": {
+      "fo:font-family": "Droid Serif",
+      "fo:font-size": "14pt",
+      "fo:font-weight": "400",
+      "fo:font-style": "normal",
+      "fo:color": "inherited",
+      "fo:text-transform": "manual",
+      "fo:text-decoration": "none",
+      "fo:text-align": "left",
+      "svg:fill": "inherited",
+      "fill-pattern": "none",
+      "line-width": "2pt",
+      "line-color": "inherited",
+      "line-pattern": "inherited",
+      "border-line-color": "inherited",
+      "border-line-width": "0pt",
+      "border-line-pattern": "inherited",
+      "shape-class": "org.xmind.topicShape.roundedRect",
+      "line-class": "org.xmind.branchConnection.roundedElbow",
+      "arrow-end-class": "inherited",
+      "alignment-by-level": "inherited"
+    }
+  },
+  "floatingTopic": {
+    "id": "ooufI9tQKj3q",
+    "properties": {
+      "fo:font-family": "Droid Serif",
+      "fo:font-size": "14pt",
+      "fo:font-weight": "400",
+      "fo:font-style": "normal",
+      "fo:color": "inherited",
+      "fo:text-transform": "manual",
+      "fo:text-decoration": "none",
+      "fo:text-align": "center",
+      "svg:fill": "#F22816",
+      "fill-pattern": "solid",
+      "line-width": "inherited",
+      "line-color": "inherited",
+      "line-pattern": "solid",
+      "border-line-color": "#F22816",
+      "border-line-width": "0pt",
+      "border-line-pattern": "inherited",
+      "shape-class": "org.xmind.topicShape.roundedRect",
+      "line-class": "org.xmind.branchConnection.roundedElbow",
+      "arrow-end-class": "org.xmind.arrowShape.none",
+      "alignment-by-level": "inherited"
+    }
+  },
+  "summaryTopic": {
+    "id": "rU2Vm9bBAi7x",
+    "properties": {
+      "fo:font-family": "Droid Serif",
+      "fo:font-size": "14pt",
+      "fo:font-weight": "400",
+      "fo:font-style": "normal",
+      "fo:color": "inherited",
+      "fo:text-transform": "manual",
+      "fo:text-decoration": "none",
+      "fo:text-align": "center",
+      "svg:fill": "#233ED9",
+      "fill-pattern": "solid",
+      "line-width": "inherited",
+      "line-color": "inherited",
+      "line-pattern": "inherited",
+      "border-line-color": "#233ED9",
+      "border-line-width": "0pt",
+      "border-line-pattern": "inherited",
+      "shape-class": "org.xmind.topicShape.roundedRect",
+      "line-class": "org.xmind.branchConnection.roundedElbow",
+      "arrow-end-class": "inherited",
+      "alignment-by-level": "inherited"
+    }
+  },
+  "calloutTopic": {
+    "id": "VQZXoydXA7Fb",
+    "properties": {
+      "fo:font-family": "Droid Serif",
+      "fo:font-size": "14pt",
+      "fo:font-weight": "400",
+      "fo:font-style": "normal",
+      "fo:color": "inherited",
+      "fo:text-transform": "manual",
+      "fo:text-decoration": "none",
+      "fo:text-align": "left",
+      "svg:fill": "#233ED9",
+      "fill-pattern": "solid",
+      "line-width": "inherited",
+      "line-color": "inherited",
+      "line-pattern": "inherited",
+      "border-line-color": "#233ED9",
+      "border-line-width": "inherited",
+      "border-line-pattern": "inherited",
+      "shape-class": "org.xmind.topicShape.roundedRect",
+      "line-class": "org.xmind.branchConnection.roundedElbow",
+      "arrow-end-class": "inherited",
+      "alignment-by-level": "inherited"
+    }
+  },
+  "importantTopic": {
+    "id": "ckbmP6NvFWBW",
+    "properties": {
+      "fo:font-weight": "bold",
+      "svg:fill": "#dff116ff",
+      "fill-pattern": "solid",
+      "border-line-color": "#dff116ff",
+      "border-line-width": "0"
+    }
+  },
+  "minorTopic": {
+    "id": "FmyLQLOb7e9q",
+    "properties": {
+      "fo:font-weight": "bold",
+      "svg:fill": "#3bf115ff",
+      "fill-pattern": "solid",
+      "border-line-color": "#3bf115ff",
+      "border-line-width": "0"
+    }
+  },
+  "boundary": {
+    "id": "buumEMfj5jj7",
+    "properties": {
+      "fo:font-family": "Droid Serif",
+      "fo:font-size": "14pt",
+      "fo:font-weight": "400",
+      "fo:font-style": "normal",
+      "fo:color": "inherited",
+      "fo:text-transform": "manual",
+      "fo:text-decoration": "none",
+      "fo:text-align": "center",
+      "svg:fill": "#0D0D0D",
+      "fill-pattern": "solid",
+      "line-width": "2",
+      "line-color": "#0D0D0D",
+      "line-pattern": "dash",
+      "shape-class": "org.xmind.boundaryShape.roundedRect"
+    }
+  },
+  "zone": {
+    "id": "ihpHpPCJcCBD",
+    "properties": {
+      "fo:font-family": "NeverMind, sans-serif, Microsoft YaHei, PingFang SC, Microsoft JhengHei, Apple Color Emoji, Segoe UI Emoji, Segoe UI Symbol, Noto Color Emoji",
+      "fo:font-size": "12",
+      "fo:font-weight": "400",
+      "fo:font-style": "normal",
+      "fo:color": "inherited",
+      "fo:text-transform": "manual",
+      "fo:text-decoration": "none",
+      "fo:text-align": "left",
+      "svg:fill": "#0d0d0d33",
+      "fill-pattern": "none",
+      "border-line-color": "#0D0D0D",
+      "border-line-width": "2pt",
+      "border-line-pattern": "solid"
+    }
+  },
+  "summary": {
+    "id": "oE9hqJexgU87",
+    "properties": {
+      "line-width": "2pt",
+      "line-color": "#0D0D0D",
+      "line-pattern": "solid",
+      "shape-class": "org.xmind.summaryShape.square"
+    }
+  },
+  "relationship": {
+    "id": "8z3YYGnNuIqV",
+    "properties": {
+      "fo:font-family": "Droid Serif",
+      "fo:font-size": "13pt",
+      "fo:font-weight": "400",
+      "fo:font-style": "normal",
+      "fo:color": "inherited",
+      "fo:text-transform": "manual",
+      "fo:text-decoration": "none",
+      "fo:text-align": "center",
+      "line-width": "2",
+      "line-color": "#0D0D0D",
+      "line-pattern": "dash",
+      "shape-class": "org.xmind.relationshipShape.curved",
+      "arrow-begin-class": "org.xmind.arrowShape.none",
+      "arrow-end-class": "org.xmind.arrowShape.triangle"
+    }
+  },
+  "expiredTopic": {
+    "id": "IZJ06Vcqpek1",
+    "properties": {
+      "fo:text-decoration": "line-through",
+      "fill-pattern": "none"
+    }
+  },
+  "skeletonThemeId": "c1fbada1b45ba2e3bfc3b8b57b",
+  "colorThemeId": "Energy-#FFFFFF-MULTI_LINE_COLORS"
+}
