@@ -57,6 +57,21 @@ function wrap(s, size, maxW, maxLines) {
 }
 
 const LONG = 20; // 标题超过约 20 字 → XMind 式长文字块
+// 注释换行：保留原有分段，总行数超出用省略号
+function wrapLines(text, size, maxW, maxLines) {
+  const out = [];
+  for (const para of text.split(/\n+/)) {
+    if (out.length >= maxLines) break;
+    const ls = wrap(para, size, maxW, maxLines - out.length + 1);
+    out.push(...ls);
+  }
+  if (out.length > maxLines || text.split(/\n+/).length > 1 && out.length === maxLines && out.join('').length < text.replace(/\n+/g, '').length) {
+    out.length = maxLines;
+    out[maxLines - 1] = clip(out[maxLines - 1] + '……', size, 400, maxW);
+  }
+  return out;
+}
+
 function style(depth, radial, long) {
   if (depth === 0) return { fs: 24, fw: 700, px: 20, py: 12, maxW: 380, sub: 13, rx: 6, lines: 1 };
   if (long) return { fs: 12.5, fw: 400, px: 10, py: 8, maxW: radial ? 200 : 260, sub: 11.5, rx: 4, lines: 4, long: true };
@@ -65,9 +80,9 @@ function style(depth, radial, long) {
 }
 
 export class MindMap {
-  constructor(el, { onClick, onToggle, onHover } = {}) {
+  constructor(el, { onClick, onToggle, onHover, onNote, onGroup } = {}) {
     this.el = el;
-    this.cb = { onClick, onToggle, onHover };
+    this.cb = { onClick, onToggle, onHover, onNote, onGroup };
     this.layout = 'h';
     this.theme = THEMES.dark;
     this.expanded = new Set();
@@ -76,6 +91,11 @@ export class MindMap {
     this.matches = new Set(); // 检索命中
     this.pos = new Map();     // 上一次渲染的位置，用于动画起点
     this.bottomPad = 0;
+    // 注释与概要：默认隐藏，点击显示
+    this.openNotes = new Set();   // 已展开注释的节点 id
+    this.openGroups = new Set();  // 已展开的概要："<节点id>#<序号>"
+    this.allNotes = false;        // 全局：显示全部注释
+    this.allGroups = false;       // 全局：显示全部概要
 
     this.svg = d3.select(el).append('svg').attr('role', 'img');
     this.gz = this.svg.append('g');
@@ -117,6 +137,28 @@ export class MindMap {
     return cur;
   }
 
+  /* ---------- 注释 / 概要的显示状态 ---------- */
+  static hasNote(d) { return !!(d.note && d.note.trim()); }
+  noteShown(id) { const d = this.model.get(id)?.node; return !!d && MindMap.hasNote(d) && (this.allNotes || this.openNotes.has(id)); }
+  groupShown(key) { return this.allGroups || this.openGroups.has(key); }
+  toggleNote(id) {
+    if (!this.noteShown(id)) { this.openNotes.add(id); return; }
+    this.openNotes.delete(id);
+    if (this.allNotes) { this.allNotes = false; this.openAllExcept('note', id); }
+  }
+  toggleGroup(key) {
+    if (!this.groupShown(key)) { this.openGroups.add(key); return; }
+    this.openGroups.delete(key);
+    if (this.allGroups) { this.allGroups = false; this.openAllExcept('group', key); }
+  }
+  // 全局开着时单独收起一条：转为“其余逐条展开”
+  openAllExcept(kind, except) {
+    for (const inf of this.model.info.values()) {
+      if (kind === 'note' && MindMap.hasNote(inf.node) && inf.id !== except) this.openNotes.add(inf.id);
+      if (kind === 'group') (inf.node.groups || []).forEach((g, i) => { const k = `${inf.id}#${i}`; if (k !== except) this.openGroups.add(k); });
+    }
+  }
+
   /* ---------- 尺寸测量 ---------- */
   measure(n) {
     const radial = this.layout === 'radial', d = n.data;
@@ -131,30 +173,53 @@ export class MindMap {
     const lh = s.fs * 1.45;
     const sub = !radial && d.subtitle ? clip(d.subtitle, s.sub, 400, s.maxW) : null;
     const tW = Math.max(...lines.map(l => tw(l, s.fs, s.fw, SERIF, ls)));
-    const w = Math.max(lw + gap + tW, sub ? tw(sub, s.sub) : 0) + s.px * 2;
-    const h = lh * lines.length + (sub ? s.sub * 1.4 + 2 : 0) + s.py * 2;
-    n.box = { w, h, lines, lh, sub, lw, gap, ls, s };
+    // 「注」图标：跟在标题第一行后
+    const hasNote = n.depth > 0 && MindMap.hasNote(d);
+    const iconS = Math.round(Math.max(11, s.fs * 0.75));
+    const icon = hasNote ? { x: s.px + lw + gap + tw(lines[0], s.fs, s.fw, SERIF, ls) + 5, s: iconS } : null;
+    const iconW = hasNote ? 5 + iconS + 2 : 0;
+    let w = Math.max(lw + gap + tW + iconW, sub ? tw(sub, s.sub) : 0) + s.px * 2;
+    let h = lh * lines.length + (sub ? s.sub * 1.4 + 2 : 0) + s.py * 2;
+    const anchor = radial ? null : s.py + lh * lines.length / 2; // 连线接在标题行
+    // 展开的注释块：标题下方浅灰小块
+    let note = null;
+    if (hasNote && this.noteShown(d.id)) {
+      const fs = 12.5, nlh = fs * 1.5, pad = 8, maxW = radial ? 200 : 260;
+      const nl = wrapLines(d.note.trim(), fs, maxW - pad * 2, 6);
+      const nw = Math.max(...nl.map(l => tw(l, fs))) + pad * 2;
+      note = { lines: nl, fs, lh: nlh, pad, x: s.px, y: h - s.py + 4, w: nw, h: nl.length * nlh + pad * 2 - 2 };
+      h = note.y + note.h + s.py;
+      w = Math.max(w, note.x + note.w + s.px);
+    }
+    n.box = { w, h, lines, lh, sub, lw, gap, ls, s, icon, note, anchor: anchor ?? h / 2 };
   }
 
   layoutH(root) {
-    // XMind 式：子树按高度纵向堆叠，父节点居中于子节点，保证不重叠
+    // XMind 式：子树按高度纵向堆叠，父节点的标题行对齐到子节点（首末）标题行的中间，保证不重叠。
+    // span：子树总高；up：子树顶端到本节点标题行（锚点）的距离。
     const GAP = 8;
-    const span = n => (n.span = n.children
-      ? Math.max(n.box.h, n.children.reduce((t, c) => t + span(c), 0) + GAP * (n.children.length - 1))
-      : n.box.h);
-    span(root);
+    const measureSpan = n => {
+      const a = n.box.anchor, h = n.box.h;
+      if (!n.children) { n.span = h; n.up = a; return; }
+      n.children.forEach(measureSpan);
+      let y = 0; const anchors = [];
+      for (const c of n.children) { anchors.push(y + c.up); y += c.span + GAP; }
+      const kidsH = y - GAP, kidsMid = (anchors[0] + anchors[anchors.length - 1]) / 2;
+      const top = Math.min(-a, -kidsMid), bot = Math.max(h - a, kidsH - kidsMid);
+      n.span = bot - top; n.up = -top; n.kidsMid = kidsMid;
+    };
+    measureSpan(root);
     const place = (n, top) => {
-      if (!n.children) { n.x = top + n.span / 2; return; }
-      const inner = n.children.reduce((t, c) => t + c.span, 0) + GAP * (n.children.length - 1);
-      let y = top + (n.span - inner) / 2;
+      n.x = top + n.up;
+      if (!n.children) return;
+      let y = n.x - n.kidsMid;
       for (const c of n.children) { place(c, y); y += c.span + GAP; }
-      n.x = (n.children[0].x + n.children[n.children.length - 1].x) / 2;
     };
     place(root, 0);
     root.each(n => {
       n.py = n.x;
       n.px = n.parent ? n.parent.px + n.parent.box.w + HGAP : 0;
-      n.tx = n.px; n.ty = n.py - n.box.h / 2;
+      n.tx = n.px; n.ty = n.py - n.box.anchor;
       n.ox = n.px + n.box.w; n.oy = n.py; n.ix = n.px; n.iy = n.py;
     });
   }
@@ -318,6 +383,10 @@ export class MindMap {
     enter.append('text').attr('class', 'title');
     enter.append('text').attr('class', 'sub');
     enter.append('circle').attr('class', 'dot');
+    const ni = enter.append('g').attr('class', 'nicon');
+    ni.append('rect'); ni.append('text'); ni.append('title');
+    const nb = enter.append('g').attr('class', 'nblock');
+    nb.append('rect'); nb.append('text');
     const bd = enter.append('g').attr('class', 'badge');
     bd.append('circle'); bd.append('text');
     enter.append('title');
@@ -329,6 +398,8 @@ export class MindMap {
       .on('pointerenter', (e, d) => this.cb.onHover?.(d.data.id))
       .on('pointerleave', () => this.cb.onHover?.(null));
     all.select('.badge').on('click', (e, d) => { e.stopPropagation(); this.cb.onToggle?.(d.data.id); });
+    all.select('.nicon').on('click', (e, d) => { e.stopPropagation(); this.cb.onNote?.(d.data.id); })
+      .on('dblclick', e => e.stopPropagation());
     all.transition(tr).attr('transform', d => `translate(${d.tx},${d.ty})`).attr('opacity', d => op(d.data.id));
     nodes.exit().transition(tr)
       .attr('transform', function (d) {
@@ -375,12 +446,32 @@ export class MindMap {
     g.select('.sub').attr('display', b.sub ? null : 'none')
       .attr('x', s.px).attr('y', s.py + b.lh * b.lines.length + 2 + s.sub * 0.7).attr('dominant-baseline', 'central')
       .attr('font-family', SERIF).attr('font-size', s.sub).attr('fill', isRoot ? 'rgba(255,255,255,.8)' : T.muted).text(b.sub || '');
-    const hasNote = !!d.data.note, hasText = this.model.get(id)?.own.size > 0;
-    g.select('.dot').attr('display', hasNote || hasText ? null : 'none')
+    const hasText = this.model.get(id)?.own.size > 0;
+    // 「注」图标（分支色、较淡）
+    const ic = b.icon, nOpen = !!b.note;
+    const ni = g.select('.nicon').attr('display', ic ? null : 'none');
+    if (ic) {
+      const y0i = s.py + b.lh / 2;
+      ni.attr('transform', `translate(${ic.x},${y0i - ic.s / 2 - 1})`);
+      ni.select('rect').attr('width', ic.s + 2).attr('height', ic.s + 2).attr('rx', 3)
+        .attr('fill', c).attr('fill-opacity', nOpen ? 0.9 : 0.12).attr('stroke', 'none');
+      ni.select('text').attr('x', (ic.s + 2) / 2).attr('y', (ic.s + 2) / 2).attr('text-anchor', 'middle').attr('dominant-baseline', 'central')
+        .attr('font-family', SERIF).attr('font-size', ic.s - 2).attr('font-weight', 700)
+        .attr('fill', nOpen ? T.bg : c).attr('fill-opacity', nOpen ? 1 : 0.75).text('注');
+      ni.select('title').text(nOpen ? '收起注释' : '显示注释');
+    }
+    // 注释块
+    const nt = b.note, nbg = g.select('.nblock').attr('display', nt ? null : 'none');
+    if (nt) {
+      nbg.select('rect').attr('x', nt.x).attr('y', nt.y).attr('width', nt.w).attr('height', nt.h).attr('rx', 4).attr('fill', T.longFill);
+      const t = nbg.select('text').attr('font-family', SERIF).attr('font-size', nt.fs).attr('fill', T.text).text(null);
+      nt.lines.forEach((l, i) => t.append('tspan').attr('x', nt.x + nt.pad).attr('y', nt.y + nt.pad + nt.lh * (i + 0.5)).attr('dominant-baseline', 'central').text(l));
+    }
+    g.select('.dot').attr('display', hasText ? null : 'none')
       .attr('cx', b.w - 2).attr('cy', 3).attr('r', 2.5)
       .attr('fill', isRoot ? T.rootText : c).attr('opacity', 0.8);
     const bd = g.select('.badge').attr('display', d.hasKids ? null : 'none')
-      .attr('transform', this.layout === 'radial' ? `translate(${b.w / 2},${b.h})` : `translate(${b.w + 9},${b.h / 2})`);
+      .attr('transform', this.layout === 'radial' ? `translate(${b.w / 2},${b.h})` : `translate(${b.w + 9},${b.anchor})`);
     const open = this.expanded.has(id);
     const n = d.data.children?.length || 0;
     bd.select('circle').attr('r', 8).attr('fill', T.bg).attr('stroke', c).attr('stroke-width', 1.5);
@@ -398,9 +489,10 @@ export class MindMap {
     for (const n of this.nodes) {
       const groups = n.data.groups;
       if (!groups || !n.children) continue;
-      for (const g of groups) {
+      groups.forEach((g, gi) => {
+        const key = `${n.data.id}#${gi}`;
         const kids = n.children.slice(g.from, g.to + 1);
-        if (!kids.length) continue;
+        if (!kids.length) return;
         const top = d3.min(kids, k => k.ty) - 2;
         const bot = d3.max(kids, k => k.ty + k.box.h) + 2;
         const right = d3.max(kids.flatMap(k => k.descendants()), k => k.tx + k.box.w + (k.hasKids ? BADGE : 0)) + 10;
@@ -409,7 +501,21 @@ export class MindMap {
         const bulge = Math.min(12, Math.max(5, h / 8));
         const R = (h * h / 4 + bulge * bulge) / (2 * bulge);
         const op = this.focus && !this.focus.has(n.data.id) ? 0.2 : 1;
-        const gg = this.gGroups.append('g').attr('opacity', 0);
+        const toggle = e => { e.stopPropagation(); this.cb.onGroup?.(key); };
+        if (!this.groupShown(key)) {
+          // 隐藏时：细的半透明小括号记号（不带标签；导出时去掉）
+          const mb = 6, mR = (h * h / 4 + mb * mb) / (2 * mb), d = `M${right},${top}A${mR},${mR} 0 0 1 ${right},${bot}`;
+          const gm = this.gGroups.append('g').attr('class', 'gmark').style('cursor', 'pointer').attr('opacity', 0).on('click', toggle);
+          gm.append('path').attr('fill', 'none').attr('stroke', 'transparent').attr('stroke-width', 14).attr('d', d);
+          gm.append('path').attr('fill', 'none').attr('stroke', c).attr('stroke-width', 1.5).attr('stroke-opacity', 0.45)
+            .attr('stroke-linecap', 'round').attr('d', d);
+          gm.append('title').text('显示概要');
+          gm.transition().delay(dur * 0.6).duration(400).attr('opacity', op);
+          return;
+        }
+        const gg = this.gGroups.append('g').attr('class', 'gfull').style('cursor', 'pointer').attr('opacity', 0).on('click', toggle);
+        gg.append('path').attr('fill', 'none').attr('stroke', 'transparent').attr('stroke-width', 14)
+          .attr('d', `M${right},${top}A${R},${R} 0 0 1 ${right},${bot}`);
         gg.append('path').attr('fill', 'none').attr('stroke', c).attr('stroke-width', 2).attr('stroke-linecap', 'round')
           .attr('d', `M${right},${top}A${R},${R} 0 0 1 ${right},${bot}`);
         const lines = wrap(g.title, 13, 250, 4);
@@ -418,9 +524,9 @@ export class MindMap {
         gg.append('rect').attr('x', lx).attr('y', ly).attr('width', lw).attr('height', lh).attr('rx', 6).attr('fill', c);
         lines.forEach((l, i) => gg.append('text').attr('x', lx + 10).attr('y', ly + 5 + 19 * i + 9.5)
           .attr('dominant-baseline', 'central').attr('font-family', SERIF).attr('font-size', 13).attr('fill', '#FFFFFF').text(l));
-        gg.append('title').text(g.title);
+        gg.append('title').text(g.title + '（点击收起）');
         gg.transition().delay(dur * 0.6).duration(400).attr('opacity', op);
-      }
+      });
     }
   }
 
@@ -481,6 +587,8 @@ export class MindMap {
     clone.setAttribute('width', b.w + pad * 2); clone.setAttribute('height', b.h + pad * 2);
     clone.querySelector('g').removeAttribute('transform');
     clone.querySelectorAll('.link').forEach(p => { p.removeAttribute('class'); });
+    // 按屏幕显示状态导出：概要记号、「注」图标、展开按钮外的交互记号都不导出；隐藏元素去掉
+    clone.querySelectorAll('.gmark, .nicon, .hov, [display="none"]').forEach(e => e.remove());
     const bg = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
     Object.entries({ x: b.x - pad, y: b.y - pad, width: b.w + pad * 2, height: b.h + pad * 2, fill: this.theme.bg })
       .forEach(([k, v]) => bg.setAttribute(k, v));

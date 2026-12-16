@@ -99,9 +99,20 @@ def main():
             if ids is None:
                 errors.append(f'{w}/tours/{t}: 科判 "{tour.get("outline")}" 不存在')
                 continue
+            ol = load(f'works/{w}/outlines/{tour.get("outline")}.json') or {}
+            nodes = {n.get('id'): n for n in walk(ol['root'])} if 'root' in ol else {}
             for i, s in enumerate(tour.get('steps', [])):
                 if s.get('node') not in ids:
                     errors.append(f'{w}/tours/{t}: 第 {i + 1} 步的节点 "{s.get("node")}" 不在科判中')
+                # 可选：showNotes / showGroups —— 播到这一步时展开该节点的注释 / 概要
+                for k in ('showNotes', 'showGroups'):
+                    if k in s and not isinstance(s[k], bool):
+                        errors.append(f'{w}/tours/{t}: 第 {i + 1} 步的 {k} 应为 true / false')
+                n = nodes.get(s.get('node'), {})
+                if s.get('showNotes') and not (n.get('note') or '').strip():
+                    warnings.append(f'{w}/tours/{t}: 第 {i + 1} 步 showNotes，但节点 "{s.get("node")}" 没有注释')
+                if s.get('showGroups') and not n.get('groups'):
+                    warnings.append(f'{w}/tours/{t}: 第 {i + 1} 步 showGroups，但节点 "{s.get("node")}" 没有概要')
                 if not s.get('caption'):
                     warnings.append(f'{w}/tours/{t}: 第 {i + 1} 步没有字幕')
     for m in warnings:

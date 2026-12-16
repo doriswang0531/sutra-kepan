@@ -10,8 +10,8 @@ export function buildIndex(model) {
   for (const inf of model.info.values()) {
     const n = inf.node;
     const fields = [['title', n.title], ['subtitle', n.subtitle], ['note', n.note],
-      ...(n.groups || []).map(g => ['group', g.title])];
-    for (const [field, v] of fields) if (v) items.push({ kind: 'node', node: inf.id, field, text: v });
+      ...(n.groups || []).map((g, i) => ['group', g.title, i])];
+    for (const [field, v, gi] of fields) if (v) items.push({ kind: 'node', node: inf.id, field, text: v, gi });
   }
   if (model.text) model.text.segments.forEach((s, i) => {
     const owner = model.segOwner.get(i);

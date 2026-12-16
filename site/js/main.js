@@ -18,6 +18,10 @@ const S = {
   theme: store.get('kepan.theme', matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'),
   script: store.get('kepan.script', 'hans'),
   mode: store.get('kepan.mode', 'h'),
+  allNotes: store.get('kepan.allNotes', '0') === '1',
+  allGroups: store.get('kepan.allGroups', '0') === '1',
+  tourTemp: null,     // 讲解步骤临时展开的注释/概要，离开该步时恢复
+  searchOpened: null, // 检索命中时自动展开的注释/概要
   workId: null, outlineId: null, work: null, model: null, tours: [], index: [], sel: null, depth: null, tab: 'detail',
 };
 const isNarrow = () => matchMedia('(max-width:760px)').matches;
@@ -30,7 +34,12 @@ async function init() {
   document.documentElement.lang = S.script === 'hant' ? 'zh-Hant' : 'zh-Hans';
   try { Z.setOverrides(await D.loadJSON('zh-overrides.json')); } catch (e) { console.warn('简繁保护表载入失败', e); }
   Z.watchUI();
-  mm = new MindMap($('map'), { onClick: nodeClick, onToggle: id => toggle(id) });
+  mm = new MindMap($('map'), {
+    onClick: nodeClick, onToggle: id => toggle(id),
+    onNote: id => { mm.toggleNote(id); syncAllFlags(); draw(); },
+    onGroup: key => { mm.toggleGroup(key); syncAllFlags(); draw(); },
+  });
+  mm.allNotes = S.allNotes; mm.allGroups = S.allGroups;
   mm.setTheme(S.theme);
   mm.layout = S.mode === 'radial' ? 'radial' : 'h';
   panel = new Panel({
@@ -118,6 +127,7 @@ async function openOutline(w, o, q) {
     $('home').hidden = true; $('viewer').hidden = false;
     closeTour(true);
     mm.setModel(S.model); mm.focus = null; mm.matches = new Set();
+    mm.openNotes = new Set(); mm.openGroups = new Set(); S.tourTemp = null; S.searchOpened = null;
     panel.setModel(S.model, work);
     setDepth(defaultDepth(S.model), false);
     setMode(S.mode, true);
@@ -210,9 +220,38 @@ function visibleSubtree(id) {
   if (mm.expanded.has(id)) for (const c of S.model.children(id)) out.push(...visibleSubtree(c.id));
   return out;
 }
+/* ============ 注释 / 概要 ============ */
+// 单条收起可能关掉全局开关（转为逐条展开），菜单勾选状态随之更新
+function syncAllFlags() {
+  if (S.allNotes !== mm.allNotes) { S.allNotes = mm.allNotes; store.set('kepan.allNotes', S.allNotes ? '1' : '0'); }
+  if (S.allGroups !== mm.allGroups) { S.allGroups = mm.allGroups; store.set('kepan.allGroups', S.allGroups ? '1' : '0'); }
+  document.querySelectorAll('[data-act=allNotes],[data-act=allGroups]').forEach(b => {
+    const on = b.dataset.act === 'allNotes' ? S.allNotes : S.allGroups;
+    b.setAttribute('aria-checked', on); b.querySelector('.ck').textContent = on ? '✓' : '';
+  });
+}
+function setAllNotes(on) { mm.allNotes = on; if (!on) mm.openNotes.clear(); syncAllFlags(); draw(); }
+function setAllGroups(on) { mm.allGroups = on; if (!on) mm.openGroups.clear(); syncAllFlags(); draw(); }
+const groupKeys = id => (S.model.get(id)?.node.groups || []).map((g, i) => `${id}#${i}`);
+/** 临时展开（讲解步骤、检索命中）：只记录原本没展开的，便于恢复 */
+function openTemp(notes, groups) {
+  const rec = { notes: [], groups: [] };
+  for (const id of notes) if (MindMapHas(id) && !mm.noteShown(id)) { mm.openNotes.add(id); rec.notes.push(id); }
+  for (const k of groups) if (!mm.groupShown(k)) { mm.openGroups.add(k); rec.groups.push(k); }
+  return rec;
+}
+function closeTemp(rec) {
+  if (!rec) return;
+  rec.notes.forEach(id => mm.openNotes.delete(id));
+  rec.groups.forEach(k => mm.openGroups.delete(k));
+}
+const MindMapHas = id => { const n = S.model.get(id)?.node; return !!(n?.note && n.note.trim()); };
+
 function applyStep(step, i) {
   const M = S.model;
   if (!M.has(step.node)) { toast(`路线中的节点 ${step.node} 不在当前科判里`); return; }
+  closeTemp(S.tourTemp);
+  S.tourTemp = openTemp(step.showNotes ? [step.node] : [], step.showGroups ? groupKeys(step.node) : []);
   mm.expanded = new Set(M.ancestors(step.node));
   mm.expandDown(step.node, step.expand ?? 1);
   S.depth = null; S.sel = step.node; mm.selected = step.node;
@@ -238,6 +277,7 @@ function openTour(tourOrId, step = 0, autoplay = true) {
 }
 function closeTour(silent) {
   player.stop();
+  if (S.tourTemp) { closeTemp(S.tourTemp); S.tourTemp = null; if (!silent) draw(false); }
   $('tourBar').hidden = true;
   mm.bottomPad = 0;
   if (mm.focus) { mm.focus = null; if (!silent) draw(); }
@@ -271,6 +311,7 @@ function wireUI() {
     if (b.dataset.theme) setTheme(b.dataset.theme); else setScript(b.dataset.script);
   }));
   syncToggles();
+  syncAllFlags();
 
   $('listView').onclick = e => {
     const t = e.target.closest('[data-tog]');
@@ -286,6 +327,8 @@ function wireUI() {
     const act = e.target.closest('button')?.dataset.act;
     $('menuPop').hidden = true;
     if (act === 'fit') mm.fitAll();
+    if (act === 'allNotes') setAllNotes(!S.allNotes);
+    if (act === 'allGroups') setAllGroups(!S.allGroups);
     if (act === 'full') present();
     if (act === 'record') { recorder.start(); toast('录制开始：依讲解顺序点击节点'); }
     if (act === 'png') exportImage('png');
@@ -299,6 +342,10 @@ function wireUI() {
   si.oninput = () => {
     results = search(S.index, si.value);
     mm.matches = new Set(results.map(r => r.node));
+    // 命中注释或概要里的文字：自动展开那一条
+    closeTemp(S.searchOpened);
+    S.searchOpened = openTemp(results.filter(r => r.field === 'note').map(r => r.node),
+      results.filter(r => r.field === 'group').map(r => `${r.node}#${r.gi}`));
     if (!si.value.trim()) { sr.hidden = true; draw(false); return; }
     renderResults(sr, results, S.model); sr.hidden = false;
     for (const id of mm.matches) mm.reveal(id);
@@ -331,6 +378,8 @@ function wireUI() {
       case 'Enter': case ' ': toggle(id); break;
       case '/': si.focus(); break;
       case 'f': case 'F': mm.fitAll(); break;
+      case 'n': if (id && MindMapHas(id)) { mm.toggleNote(id); syncAllFlags(); draw(); } break;
+      case 'N': setAllNotes(!S.allNotes); break;
       case 'p': case 'P': if ($('tourBar').hidden) openTour(S.tours[0]); else (player.playing ? player.pause() : player.play()); break;
       case '.': if (!$('tourBar').hidden) player.go(player.i + 1, true); break;
       case ',': if (!$('tourBar').hidden) player.go(player.i - 1, true); break;

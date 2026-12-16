@@ -51,6 +51,8 @@
         <button class="btn ghost" id="menuBtn" aria-haspopup="true" aria-label="更多">⋯</button>
         <div class="menu-pop" id="menuPop" hidden>
           <button data-act="fit">适应屏幕 <kbd>F</kbd></button>
+          <button data-act="allNotes" role="menuitemcheckbox" aria-checked="false"><span><span class="ck"></span>显示全部注释</span><kbd>⇧N</kbd></button>
+          <button data-act="allGroups" role="menuitemcheckbox" aria-checked="false"><span><span class="ck"></span>显示全部概要</span></button>
           <button data-act="full">全屏投影</button>
           <button data-act="record">录制讲解路线</button>
           <button data-act="png">导出图片 PNG</button>
@@ -121,6 +123,8 @@
       <tr><td><kbd>1</kbd>–<kbd>9</kbd></td><td>展开到第 n 层；<kbd>0</kbd> 全部展开</td></tr>
       <tr><td><kbd>/</kbd></td><td>检索</td></tr>
       <tr><td><kbd>F</kbd></td><td>适应屏幕</td></tr>
+      <tr><td><kbd>N</kbd></td><td>显示 / 收起选中节点的注释</td></tr>
+      <tr><td><kbd>Shift</kbd>+<kbd>N</kbd></td><td>显示 / 收起全部注释</td></tr>
       <tr><td><kbd>P</kbd></td><td>讲解播放 / 暂停；讲解中 <kbd>,</kbd> <kbd>.</kbd> 上一步 / 下一步</td></tr>
     </table>
     <form method="dialog"><button>知道了</button></form>
