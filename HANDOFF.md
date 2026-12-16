@@ -23,8 +23,10 @@
 | 右侧面板 | `site/js/panel.js` | 科判详情（路径、按语、概要、本科经文、下分各科）；全经阅读（科判标签嵌入经文，点经文定位导图） |
 | 检索 | `site/js/search.js` | Level 1 精确字串检索（科判标题/副标题/按语/概要 + 经文） |
 | 讲解路线 | `site/js/tour.js` | 播放（自动换步、字幕、朗读、可同步录音时间轴）；录制（点节点 + 写字幕 → 导出 JSON） |
+| 书架封面 | `site/js/cover.js` | 封面（竖排经名 + 經印）⇄ 科判缩略图的液态切换：Canvas 2D 画两面，原生 WebGL 噪声位移混合；无 WebGL / 减少动态效果时淡入淡出；触屏首次滚入自动演示一次 |
 | 路由与状态 | `site/js/main.js` | `#/` 书架；`#/<work>/<outline>?n=&tour=&step=` |
-| 样式 | `site/css/app.css` | 亮 / 暗两主题（XMind 配色，CSS 变量）；手机布局（≤760px 面板变底部抽屉） |
+| 样式 | `site/css/app.css` | 导图页：亮 / 暗两主题（XMind 配色，CSS 变量）；首页：楞严咒卡片配色（纸色 / 墨色 / 印泥红，只用于 `#home`）；手机布局（≤760px 顶栏两行，视图与各开关收进 ⋯ 底部面板，详情面板为底部抽屉，两者互斥） |
+| 图标 | `site/assets/brand/` `site/manifest.webmanifest` | 科判印 logo、favicon、apple-touch-icon、manifest 图标；单文件版把 SVG 内嵌为 data URI |
 | 工具 | `tools/xmind2json.py` `tools/validate.py` `tools/build.py` | XMind 导入；数据校验；组装 `_site/` 与单文件离线版 |
 | CI | `.github/workflows/pages.yml` | push 到 main：校验 → 组装 → 发布 Pages |
 
@@ -66,6 +68,8 @@
 - 横向布局改为 XMind 式子树堆叠（父节点居中于子节点），不再用 `d3.tree`。
 - 顶栏两个开关：亮 / 暗（默认跟随系统）、简 / 繁，都存 localStorage。
 - 简繁：`site/js/zh.js` + `site/vendor/opencc-full.js`（opencc-js 1.4，繁体用 `tw` 字形，与 CBETA 一致）。只转换显示，数据不改。佛经词组保护表 `data/zh-overrides.json`。已是目标字形的文字不再转换（避免繁体原文被二次转换成「五週」「雲何」「瞭然」）。检索两边统一转简体后比对。
+- 注释与概要是可揭开的层：顶栏「纲 / 注 / 全」三档；空格逐层揭开、退格退回；讲解路线的 `reveal` 字段（见 DATA_FORMAT.md）。
+- 窗口大小或横竖屏变化：用户没拖动 / 缩放过就重新适应屏幕，否则只保证选中节点在视野内。
 - 待办：保护表随经文录入持续补充；繁体「裡/裏」等异体字形如需与 CBETA 逐字一致，在保护表里加。
 
 ## 5. 常用命令

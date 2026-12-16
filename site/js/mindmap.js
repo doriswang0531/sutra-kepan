@@ -110,7 +110,7 @@ export class MindMap {
     this.gBr = this.gz.append('g');
     this.gSel = this.gz.append('g');
     this.gNodes = this.gz.append('g');
-    this.zoom = d3.zoom().scaleExtent([0.12, 3]).on('zoom', e => this.gz.attr('transform', e.transform));
+    this.zoom = d3.zoom().scaleExtent([0.12, 3]).on('zoom', e => { this.gz.attr('transform', e.transform); if (e.sourceEvent) this.userMoved = true; });
     this.svg.call(this.zoom).on('dblclick.zoom', null);
   }
 
@@ -587,6 +587,7 @@ export class MindMap {
     this.svg.transition().duration(dur).ease(d3.easeCubicInOut).call(this.zoom.transform, t);
   }
   fitAll(opts) {
+    this.userMoved = false;
     const b = this.bbox(this.nodes.map(n => n.data.id));
     if (b && this.layout === 'h') {
       try { const gb = this.gGroups.node().getBBox(); if (gb.width) b.w = Math.max(b.w, gb.x + gb.width - b.x); } catch (e) { /* 未渲染时忽略 */ }
@@ -607,7 +608,7 @@ export class MindMap {
     if (sy0 < m) dy = m - sy0; else if (sy1 > H - m) dy = H - m - sy1;
     this.svg.transition().duration(600).ease(d3.easeCubicOut).call(this.zoom.translateBy, dx / t.k, dy / t.k);
   }
-  zoomBy(f) { this.svg.transition().duration(300).call(this.zoom.scaleBy, f); }
+  zoomBy(f) { this.userMoved = true; this.svg.transition().duration(300).call(this.zoom.scaleBy, f); }
   subtreeIds(id) {
     const n = this.byId.get(id); return n ? n.descendants().map(x => x.data.id) : [id];
   }

@@ -1,0 +1,9 @@
+{
+ "name": "科判导图",
+ "short_name": "科判导图",
+ "start_url": "./",
+ "display": "standalone",
+ "background_color": "#F5E8D8",
+ "theme_color": "#F5E8D8",
+ "icons": [{"src": "assets/brand/icon-512.png", "sizes": "512x512", "type": "image/png"}]
+}

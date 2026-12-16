@@ -5,7 +5,11 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>科判导图 · 佛经科判学习平台</title>
 <meta name="description" content="以科判为导航、以经文为根本的佛经学习平台：交互式科判思维导图、经文对照与讲解路线。">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='28' fill='%23e6b450'/%3E%3Cpath d='M32 14v36M14 32h36' stroke='%230d121c' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="icon" href="assets/brand/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="assets/brand/favicon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="assets/brand/apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#F5E8D8">
 <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
@@ -15,9 +19,9 @@
     <div class="home-togs"><div class="tog" role="group" aria-label="明暗"><button data-theme="light" title="亮色" aria-label="亮色">☀</button><button data-theme="dark" title="暗色" aria-label="暗色">☾</button></div>
       <div class="tog" role="group" aria-label="简繁"><button data-script="hans" title="简体">简</button><button data-script="hant" title="繁体">繁</button></div></div>
     <div class="home-hero">
-      <div class="hero-mark" aria-hidden="true"><i></i><i></i><i></i></div>
+      <img class="hero-seal" src="assets/brand/logo-seal.svg" alt="科判印">
       <h1>科判导图</h1>
-      <p class="hero-sub">以科判为导航 · 以经文为根本 · 以祖师注疏为参考 · 以个人修学为目的</p>
+      <p class="hero-sub">以科判为导航 · 以经文为根本</p>
     </div>
     <div id="shelf" class="shelf"></div>
     <footer class="home-foot">经文与科判仅供学习交流。数据格式与参与方式见项目 README。</footer>
@@ -26,6 +30,7 @@
   <!-- 导图视图 -->
   <section id="viewer" hidden>
     <header class="bar">
+      <a class="brand" href="#/" title="回到书架" aria-label="回到书架"><img src="assets/brand/favicon.svg" alt="" width="24" height="24"></a>
       <a class="btn ghost" href="#/" title="回到书架" aria-label="回到书架">‹ 书架</a>
       <div class="titlebox">
         <div class="work-title" id="workTitle"></div>
@@ -39,15 +44,29 @@
         <div id="searchResults" class="search-results" hidden></div>
       </div>
       <div class="seg depth" id="depthBtns" role="group" aria-label="展开层级"></div>
+      <button class="btn primary" id="tourBtn" title="按讲解路线播放">▶ 讲解</button>
+      <div class="opts" id="opts">
+        <div class="opts-grip" aria-hidden="true"></div>
+        <div class="opt-row r0"><span class="opt-lab">视图</span>
       <div class="seg" role="group" aria-label="视图">
         <button data-mode="h" class="mode-btn" title="横向导图">导图</button>
         <button data-mode="radial" class="mode-btn" title="放射导图">放射</button>
         <button data-mode="list" class="mode-btn" title="大纲列表">大纲</button>
       </div>
-      <button class="btn primary" id="tourBtn" title="按讲解路线播放">▶ 讲解</button>
+        </div>
+        <div class="opt-row r1"><span class="opt-lab">显示</span>
       <div class="tog level" role="group" aria-label="显示层次" title="纲：只看科判；注：显示全部注释；全：注释与概要"><button data-level="gang" title="纲：只看科判">纲</button><button data-level="zhu" title="注：显示全部注释">注</button><button data-level="quan" title="全：注释与概要">全</button></div>
+        </div>
+        <div class="opt-row r2"><span class="opt-lab">明暗</span>
       <div class="tog" role="group" aria-label="明暗"><button data-theme="light" title="亮色" aria-label="亮色">☀</button><button data-theme="dark" title="暗色" aria-label="暗色">☾</button></div>
+        </div>
+        <div class="opt-row r3"><span class="opt-lab">简繁</span>
       <div class="tog" role="group" aria-label="简繁"><button data-script="hans" title="简体">简</button><button data-script="hant" title="繁体">繁</button></div>
+        </div>
+        <div class="opt-row more"><span class="opt-lab">更多</span>
+          <div class="opt-acts"><button data-act="fit">适应屏幕</button><button data-act="png">导出 PNG</button><button data-act="svg">导出 SVG</button><button data-act="record">录制路线</button><button data-act="help">快捷键</button></div>
+        </div>
+      </div>
       <div class="menu">
         <button class="btn ghost" id="menuBtn" aria-haspopup="true" aria-label="更多">⋯</button>
         <div class="menu-pop" id="menuPop" hidden>

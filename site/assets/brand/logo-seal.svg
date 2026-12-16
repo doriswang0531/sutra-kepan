@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" role="img" aria-label="科判导图">
+  <title>科判导图</title>
+  <defs>
+    <!-- 印泥质感：稀疏的纸色斑点 + 印面深浅不匀 + 边缘轻微起伏 -->
+    <filter id="inkpad" x="-5%" y="-5%" width="110%" height="110%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.75" numOctaves="2" seed="11" result="n"/>
+      <feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -26 17.4" result="holes"/>
+      <feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="3" seed="5" result="m"/>
+      <feColorMatrix in="m" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0.35 0.72" result="mottle"/>
+      <feComposite in="SourceGraphic" in2="mottle" operator="in" result="toned"/>
+      <feComposite in="toned" in2="holes" operator="in" result="speckled"/>
+      <feTurbulence type="fractalNoise" baseFrequency="0.06" numOctaves="2" seed="3" result="w"/>
+      <feDisplacementMap in="speckled" in2="w" scale="2.5" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+  </defs>
+  <g filter="url(#inkpad)">
+    <rect x="6" y="6" width="148" height="148" rx="5" fill="#AC3F32"/>
+    <rect x="6" y="6" width="148" height="148" rx="5" fill="#AC3F32"/>
+  </g>
+  <!-- 白文：线条为纸色。左侧圆点为经题（根），括号分三分：序 / 正宗 / 流通；正宗分再开五段 -->
+  <g fill="none" stroke="#F5E8D8" stroke-width="2.5"><rect x="15" y="15" width="130" height="130" rx="3"/></g>
+  <g fill="none" stroke="#F5E8D8" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M36 80 H46"/>
+    <path d="M62 38 Q46 38 46 54 V106 Q46 122 62 122"/>
+    <path d="M46 80 H76"/>
+    <path d="M62 38 H118 M62 122 H118"/>
+    <path d="M90 54 Q76 54 76 66 V94 Q76 106 90 106"/>
+    <path d="M90 54 H104 M76 67 H104 M76 80 H104 M76 93 H104 M90 106 H104"/>
+  </g>
+  <g fill="#F5E8D8">
+    <circle cx="30" cy="80" r="8"/>
+    <circle cx="113" cy="54" r="4.5"/><circle cx="113" cy="67" r="4.5"/><circle cx="113" cy="80" r="4.5"/>
+    <circle cx="113" cy="93" r="4.5"/><circle cx="113" cy="106" r="4.5"/>
+    <circle cx="127" cy="38" r="4.5"/><circle cx="127" cy="122" r="4.5"/>
+  </g>
+</svg>

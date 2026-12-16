@@ -8,6 +8,7 @@ import { Panel, esc } from './panel.js';
 import { buildIndex, search, renderResults } from './search.js';
 import { TourPlayer, TourRecorder } from './tour.js';
 import * as Z from './zh.js';
+import { mountCovers, repaintCovers } from './cover.js';
 
 const $ = id => document.getElementById(id);
 const store = {
@@ -85,17 +86,26 @@ async function showHome() {
   player.stop();
   const cat = await D.getCatalog();
   const works = await Promise.all(cat.works.map(D.getWork));
+  const covers = [];
   const cards = await Promise.all(works.map(async w => {
     const outlines = await Promise.all(w.outlines.map(o => D.getOutline(w.id, o)));
     const tours = await Promise.all((w.tours || []).map(t => D.getTour(w.id, t).catch(() => null)));
     const nodeCount = o => { let c = 0; const r = n => { c++; (n.children || []).forEach(r); }; r(o.root); return c; };
-    return `<article class="card"><div class="meta">${esc(w.translator || '')}${w.canonRef ? ' · ' + esc(w.canonRef) : ''}</div>
-      <h2>${esc(w.shortTitle || w.title)}</h2><p>${esc(w.description || '')}</p><div class="links">
+    const depthOf = o => { let c = 0; const r = (n, d) => { if (d === 3) c++; if (d < 3) (n.children || []).forEach(k => r(k, d + 1)); }; r(o.root, 0); return c < 15 ? 4 : 3; };
+    covers.push({ id: w.id, outline: outlines[0], depth: depthOf(outlines[0]) });
+    const name = (w.shortTitle || w.title).replace(/[经經]$/, '');
+    return `<article class="book" data-work="${w.id}">
+      <a class="cover" href="#/${w.id}/${w.outlines[0]}" title="${esc(w.title)}"><span class="cover-face">
+        <span class="cover-title">${esc(name)}</span><span class="cover-seal">經</span></span></a>
+      <div class="book-meta">${esc(w.translator || '')}${w.canonRef ? ' · ' + esc(w.canonRef) : ''}</div>
+      <div class="links">
       ${outlines.map(o => `<a href="#/${w.id}/${o.id}"><span>${esc(o.title)}${o.status === 'demo' ? ' <span class="badge-demo">演示</span>' : ''}</span><small>${nodeCount(o)} 科 ›</small></a>`).join('')}
       ${tours.filter(Boolean).map(t => `<a href="#/${w.id}/${t.outline}?tour=${t.id}"><span>▶ ${esc(t.title)}</span><small>${t.steps.length} 步</small></a>`).join('')}
       </div></article>`;
   }));
   $('shelf').innerHTML = cards.join('');
+  Z.refreshUI($('shelf'));
+  mountCovers(covers.map(c => ({ ...c, card: $('shelf').querySelector(`[data-work="${c.id}"]`) })));
 }
 
 /* ============ 打开科判 ============ */
@@ -130,6 +140,7 @@ async function openOutline(w, o, q) {
     setDepth(defaultDepth(S.model), false);
     setMode(S.mode, true);
     if (isNarrow()) $('panel').classList.add('min');
+    mm.userMoved = false;
     requestAnimationFrame(() => mm.fitAll({ dur: 0, maxScale: 1 }));
   }
   if (q.n && S.model.has(q.n)) select(q.n, { center: true });
@@ -139,6 +150,10 @@ async function openOutline(w, o, q) {
     if (t) openTour(t, +q.step || 0, false);
   }
 }
+
+/* 手机 ⋯ 底部面板：与科判详情面板互斥 */
+function openSheet() { $('opts').classList.add('open'); $('panel').classList.add('min'); }
+function closeSheet() { $('opts')?.classList.remove('open'); }
 
 /* ============ 选择 / 展开 ============ */
 function draw(animate = true) {
@@ -156,7 +171,7 @@ function select(id, { center = false, expand = false, render = true } = {}) {
   if (S.mode === 'list') document.querySelector('.lv-row.sel')?.scrollIntoView({ block: 'nearest' });
   panel.showDetail(id);
   if (S.tab === 'text') panel.highlightText(id, true);
-  if (isNarrow() && render) $('panel').classList.remove('min');
+  if (isNarrow() && render) { $('panel').classList.remove('min'); closeSheet(); }
   updateHash();
 }
 
@@ -317,7 +332,7 @@ function wireUI() {
   $('tourClose').onclick = () => closeTour();
   $('tourSelect').onchange = e => openTour(e.target.value, 0, true);
   $('recClose').onclick = () => recorder.end();
-  $('panelHandle').onclick = () => $('panel').classList.toggle('min');
+  $('panelHandle').onclick = () => { if (!$('panel').classList.toggle('min')) closeSheet(); };
   document.querySelectorAll('.tog').forEach(t => (t.onclick = e => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.theme) setTheme(b.dataset.theme); else if (b.dataset.script) setScript(b.dataset.script); else setLevel(b.dataset.level);
@@ -332,11 +347,30 @@ function wireUI() {
   };
 
   // 菜单
-  $('menuBtn').onclick = e => { e.stopPropagation(); $('menuPop').hidden = !$('menuPop').hidden; };
-  document.addEventListener('click', () => { $('menuPop').hidden = true; });
+  $('menuBtn').onclick = e => {
+    e.stopPropagation();
+    if (isNarrow()) { if ($('opts').classList.contains('open')) closeSheet(); else openSheet(); return; }
+    $('menuPop').hidden = !$('menuPop').hidden;
+  };
+  document.addEventListener('click', e => { $('menuPop').hidden = true; if (!e.target.closest('#opts')) closeSheet(); });
+  // 手机底部面板：下滑关闭
+  let sy = null;
+  $('opts').addEventListener('touchstart', e => { sy = e.touches[0].clientY; }, { passive: true });
+  $('opts').addEventListener('touchmove', e => {
+    if (sy === null) return; const dy = e.touches[0].clientY - sy;
+    if (dy > 0) $('opts').style.transform = `translateY(${dy}px)`;
+  }, { passive: true });
+  $('opts').addEventListener('touchend', e => {
+    const dy = sy === null ? 0 : e.changedTouches[0].clientY - sy; sy = null;
+    $('opts').style.transform = ''; if (dy > 60) closeSheet();
+  });
+  $('opts').querySelector('.opt-acts').onclick = e => { const act = e.target.closest('button')?.dataset.act; if (act) { closeSheet(); runAct(act); } };
   $('menuPop').onclick = e => {
     const act = e.target.closest('button')?.dataset.act;
     $('menuPop').hidden = true;
+    runAct(act);
+  };
+  function runAct(act) {
     if (act === 'fit') mm.fitAll();
     if (act === 'full') present();
     if (act === 'record') { recorder.start(); toast('录制开始：依讲解顺序点击节点'); }
@@ -399,7 +433,18 @@ function wireUI() {
     }
     if (handled) e.preventDefault();
   });
-  addEventListener('resize', () => { if (!$('tourBar').hidden) mm.bottomPad = $('tourBar').offsetHeight + 24; });
+  // 窗口大小改变 / 横竖屏切换：没手动拖动或缩放过就重新适应屏幕，否则只保证选中节点在视野内
+  let rt;
+  addEventListener('resize', () => {
+    if (!$('tourBar').hidden) mm.bottomPad = $('tourBar').offsetHeight + 24;
+    if (!isNarrow()) closeSheet();
+    clearTimeout(rt);
+    rt = setTimeout(() => {
+      if (S.mode === 'list' || $('viewer').hidden) return;
+      if (!mm.userMoved) mm.fitAll({ dur: 0, maxScale: 1 });
+      else if (S.sel) mm.ensureVisible([S.sel]);
+    }, 150);
+  });
 }
 
 function syncToggles() {
@@ -417,6 +462,7 @@ function setScript(sc) {
   document.documentElement.lang = sc === 'hant' ? 'zh-Hant' : 'zh-Hans';
   syncToggles();
   Z.refreshUI();
+  repaintCovers();
   if (!S.model || $('viewer').hidden) return;
   const exp = new Set(mm.expanded), sel = S.sel;
   S.model = buildModel(Z.zhData(S.raw.outline), Z.zhData(S.raw.text));
@@ -437,8 +483,10 @@ function setTheme(th) {
   syncToggles();
   store.set('kepan.theme', S.theme);
   document.documentElement.dataset.theme = S.theme;
+  repaintCovers();
   mm.setTheme(S.theme);
   panel.readerBuilt = false;
+  if (!S.model) return; // 还在书架、尚未打开科判
   draw(false);
   if (S.tab === 'text') panel.highlightText(S.sel, false);
 }

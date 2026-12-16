@@ -7,6 +7,7 @@
 
 单文件版需要 node（npx esbuild）把 ES 模块打包为一个脚本。
 """
+import re
 import argparse, json, os, shutil, subprocess, sys, http.server, functools
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
@@ -41,13 +42,20 @@ def standalone():
     site = os.path.join(ROOT, 'site')
     bundle = subprocess.run([shutil.which('npx') or 'npx', '--yes', 'esbuild@0.24.0', os.path.join(site, 'js/main.js'),
                              '--bundle', '--format=iife', '--minify'],
-                            capture_output=True, text=True, check=True).stdout
+                            capture_output=True, text=True, encoding='utf-8', check=True).stdout
     html = open(os.path.join(site, 'index.html'), encoding='utf-8').read()
     css = open(os.path.join(site, 'css/app.css'), encoding='utf-8').read()
     d3 = open(os.path.join(site, 'vendor/d3.v7.min.js'), encoding='utf-8').read()
     occ = open(os.path.join(site, 'vendor/opencc-full.js'), encoding='utf-8').read()
     data = json.dumps(collect_data(), ensure_ascii=False).replace('</', '<\\/')
     safe = lambda s: s.replace('</script', '<\\/script')
+    # 图标：favicon.svg 内嵌为 data URI；单文件版用不到的 png / manifest 链接去掉
+    from urllib.parse import quote
+    fav = 'data:image/svg+xml,' + quote(open(os.path.join(site, 'assets/brand/favicon.svg'), encoding='utf-8').read(), safe=" =:/'")
+    html = html.replace('assets/brand/favicon.svg', fav)
+    seal = 'data:image/svg+xml,' + quote(open(os.path.join(site, 'assets/brand/logo-seal.svg'), encoding='utf-8').read(), safe=" =:/'")
+    html = html.replace('assets/brand/logo-seal.svg', seal)
+    html = re.sub(r'\n<link rel="(icon" href="assets[^"]*png|apple-touch-icon|manifest)[^>]*>', '', html)
     html = html.replace('<link rel="stylesheet" href="css/app.css">', f'<style>{css}</style>')
     html = html.replace('<script src="vendor/d3.v7.min.js"></script>', f'<script>{safe(d3)}</script>')
     html = html.replace('<script src="vendor/opencc-full.js"></script>', f'<script>{safe(occ)}</script>')
@@ -71,5 +79,10 @@ if __name__ == '__main__':
         standalone()
     if a.serve:
         h = functools.partial(http.server.SimpleHTTPRequestHandler, directory=OUT)
-        print('预览：http://localhost:8000  （Ctrl+C 结束）')
+        import socket
+        try:  # 找出局域网地址（不发包，只为选出本机对外的网卡）
+            sk = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); sk.connect(('10.255.255.255', 1)); lan = sk.getsockname()[0]; sk.close()
+        except OSError:
+            lan = None
+        print('预览：http://localhost:8000' + (f'  局域网：http://{lan}:8000' if lan else '') + '  （Ctrl+C 结束）')
         http.server.ThreadingHTTPServer(('', 8000), h).serve_forever()
