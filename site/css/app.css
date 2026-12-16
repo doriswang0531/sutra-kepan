@@ -235,6 +235,4 @@ dialog button{margin-top:10px;border:1px solid var(--line);background:var(--surf
 .home-togs{position:absolute;top:16px;right:18px;display:flex;gap:8px}
 #home{position:relative}
 
-/* 菜单勾选项 */
-.menu-pop .ck{display:inline-block;width:1.2em;color:var(--accent);font-weight:700}
-.node .nicon{cursor:pointer}
+.node .nicon,.node .gicon{cursor:pointer}

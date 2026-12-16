@@ -104,17 +104,25 @@ def main():
             for i, s in enumerate(tour.get('steps', [])):
                 if s.get('node') not in ids:
                     errors.append(f'{w}/tours/{t}: 第 {i + 1} 步的节点 "{s.get("node")}" 不在科判中')
-                # 可选：showNotes / showGroups —— 播到这一步时展开该节点的注释 / 概要
-                for k in ('showNotes', 'showGroups'):
-                    if k in s and not isinstance(s[k], bool):
-                        errors.append(f'{w}/tours/{t}: 第 {i + 1} 步的 {k} 应为 true / false')
-                n = nodes.get(s.get('node'), {})
-                if s.get('showNotes') and not (n.get('note') or '').strip():
-                    warnings.append(f'{w}/tours/{t}: 第 {i + 1} 步 showNotes，但节点 "{s.get("node")}" 没有注释')
-                if s.get('showGroups') and not n.get('groups'):
-                    warnings.append(f'{w}/tours/{t}: 第 {i + 1} 步 showGroups，但节点 "{s.get("node")}" 没有概要')
-                if not s.get('caption'):
-                    warnings.append(f'{w}/tours/{t}: 第 {i + 1} 步没有字幕')
+                # 可选：reveal —— 揭开注释 / 概要（板书式累积）。"note:<id>" | "notes:<id>" | "group:<父id>:<序号>"
+                rv = s.get('reveal', [])
+                if not isinstance(rv, list):
+                    errors.append(f'{w}/tours/{t}: 第 {i + 1} 步的 reveal 应为数组'); rv = []
+                for r in rv:
+                    parts = str(r).split(':')
+                    kind, rid = parts[0], parts[1] if len(parts) > 1 else ''
+                    where = f'{w}/tours/{t}: 第 {i + 1} 步 reveal "{r}"'
+                    if kind not in ('note', 'notes', 'group') or (kind == 'group') != (len(parts) == 3) or (kind != 'group' and len(parts) != 2):
+                        errors.append(f'{where} 格式应为 note:<id>、notes:<id> 或 group:<父id>:<序号>'); continue
+                    n = nodes.get(rid)
+                    if n is None:
+                        errors.append(f'{where}：节点不存在'); continue
+                    if kind == 'note' and not (n.get('note') or '').strip():
+                        warnings.append(f'{where}：该节点没有注释')
+                    if kind == 'notes' and not any((c.get('note') or '').strip() for c in n.get('children', [])):
+                        warnings.append(f'{where}：下级科都没有注释')
+                    if kind == 'group' and not (parts[2].isdigit() and int(parts[2]) < len(n.get('groups', []))):
+                        errors.append(f'{where}：概要序号超出范围（共 {len(n.get("groups", []))} 个，从 0 起）')
     for m in warnings:
         print('⚠', m)
     for m in errors:

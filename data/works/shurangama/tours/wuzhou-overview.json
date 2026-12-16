@@ -22,8 +22,21 @@
   },
   {
    "node": "ed62c3bb",
-   "caption": "十番显见：带妄显真。括号概要把十番分为破想、行、识三蕴。",
-   "expand": 1
+   "caption": "十番显见：带妄显真。先逐番看注释。",
+   "expand": 1,
+   "reveal": [
+    "notes:ed62c3bb"
+   ]
+  },
+  {
+   "node": "ed62c3bb",
+   "caption": "括号概要把十番分为破想、行、识三蕴。",
+   "expand": 1,
+   "reveal": [
+    "group:ed62c3bb:0",
+    "group:ed62c3bb:1",
+    "group:ed62c3bb:2"
+   ]
   },
   {
    "node": "cc76d47b",

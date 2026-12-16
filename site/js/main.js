@@ -18,10 +18,7 @@ const S = {
   theme: store.get('kepan.theme', matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'),
   script: store.get('kepan.script', 'hans'),
   mode: store.get('kepan.mode', 'h'),
-  allNotes: store.get('kepan.allNotes', '0') === '1',
-  allGroups: store.get('kepan.allGroups', '0') === '1',
-  tourTemp: null,     // 讲解步骤临时展开的注释/概要，离开该步时恢复
-  searchOpened: null, // 检索命中时自动展开的注释/概要
+  level: ['gang', 'zhu', 'quan'].includes(store.get('kepan.level')) ? store.get('kepan.level') : 'gang', // 纲 / 注 / 全
   workId: null, outlineId: null, work: null, model: null, tours: [], index: [], sel: null, depth: null, tab: 'detail',
 };
 const isNarrow = () => matchMedia('(max-width:760px)').matches;
@@ -36,10 +33,11 @@ async function init() {
   Z.watchUI();
   mm = new MindMap($('map'), {
     onClick: nodeClick, onToggle: id => toggle(id),
-    onNote: id => { mm.toggleNote(id); syncAllFlags(); draw(); },
-    onGroup: key => { mm.toggleGroup(key); syncAllFlags(); draw(); },
+    onNote: id => { mm.toggleNote(id); draw(); },
+    onGroups: id => { mm.toggleGroups(id); draw(); },
+    onGroup: key => { mm.setGroup(key, false); draw(); },
   });
-  mm.allNotes = S.allNotes; mm.allGroups = S.allGroups;
+  mm.level = S.level;
   mm.setTheme(S.theme);
   mm.layout = S.mode === 'radial' ? 'radial' : 'h';
   panel = new Panel({
@@ -127,7 +125,7 @@ async function openOutline(w, o, q) {
     $('home').hidden = true; $('viewer').hidden = false;
     closeTour(true);
     mm.setModel(S.model); mm.focus = null; mm.matches = new Set();
-    mm.openNotes = new Set(); mm.openGroups = new Set(); S.tourTemp = null; S.searchOpened = null;
+    mm.setLevel(S.level); Object.values(mm.layers).forEach(L => { L.notes.clear(); L.groups.clear(); });
     panel.setModel(S.model, work);
     setDepth(defaultDepth(S.model), false);
     setMode(S.mode, true);
@@ -220,38 +218,51 @@ function visibleSubtree(id) {
   if (mm.expanded.has(id)) for (const c of S.model.children(id)) out.push(...visibleSubtree(c.id));
   return out;
 }
-/* ============ 注释 / 概要 ============ */
-// 单条收起可能关掉全局开关（转为逐条展开），菜单勾选状态随之更新
-function syncAllFlags() {
-  if (S.allNotes !== mm.allNotes) { S.allNotes = mm.allNotes; store.set('kepan.allNotes', S.allNotes ? '1' : '0'); }
-  if (S.allGroups !== mm.allGroups) { S.allGroups = mm.allGroups; store.set('kepan.allGroups', S.allGroups ? '1' : '0'); }
-  document.querySelectorAll('[data-act=allNotes],[data-act=allGroups]').forEach(b => {
-    const on = b.dataset.act === 'allNotes' ? S.allNotes : S.allGroups;
-    b.setAttribute('aria-checked', on); b.querySelector('.ck').textContent = on ? '✓' : '';
-  });
+/* ============ 注释 / 概要：三档与逐层揭开 ============ */
+function setLevel(lv) {
+  S.level = lv; store.set('kepan.level', lv);
+  mm.setLevel(lv); // 切换档位：重置所有单独揭开的状态
+  syncToggles();
+  if (S.model) draw();
 }
-function setAllNotes(on) { mm.allNotes = on; if (!on) mm.openNotes.clear(); syncAllFlags(); draw(); }
-function setAllGroups(on) { mm.allGroups = on; if (!on) mm.openGroups.clear(); syncAllFlags(); draw(); }
-const groupKeys = id => (S.model.get(id)?.node.groups || []).map((g, i) => `${id}#${i}`);
-/** 临时展开（讲解步骤、检索命中）：只记录原本没展开的，便于恢复 */
-function openTemp(notes, groups) {
-  const rec = { notes: [], groups: [] };
-  for (const id of notes) if (MindMapHas(id) && !mm.noteShown(id)) { mm.openNotes.add(id); rec.notes.push(id); }
-  for (const k of groups) if (!mm.groupShown(k)) { mm.openGroups.add(k); rec.groups.push(k); }
-  return rec;
+const kidsWithNotes = id => S.model.children(id).filter(c => MindMap.hasNote(c)).map(c => c.id);
+/** 讲解路线 reveal 元素："note:<id>" | "notes:<id>"（下级科全部注释）| "group:<父id>:<序号>" */
+function parseReveal(r, L) {
+  const [kind, id, idx] = String(r).split(':');
+  if (kind === 'note') L.notes.add(id);
+  else if (kind === 'notes' && S.model.has(id)) kidsWithNotes(id).forEach(c => L.notes.add(c));
+  else if (kind === 'group') L.groups.add(`${id}#${+idx}`);
 }
-function closeTemp(rec) {
-  if (!rec) return;
-  rec.notes.forEach(id => mm.openNotes.delete(id));
-  rec.groups.forEach(k => mm.openGroups.delete(k));
+/** 现场讲解：选中一科后，空格依次揭开 —— 展开下级科 → 逐条下级科注释 → 逐条本层概要；退格反向 */
+function revealSeq(id) {
+  const M = S.model, seq = [];
+  if (!M.children(id).length) return seq;
+  seq.push({ done: () => mm.expanded.has(id), on: () => mm.expanded.add(id), off: () => mm.expanded.delete(id), focus: [id] });
+  for (const c of kidsWithNotes(id))
+    seq.push({ done: () => mm.noteShown(c), on: () => mm.setNote(c, true), off: () => mm.setNote(c, false), focus: [c] });
+  for (const k of mm.groupKeys(id)) {
+    const g = M.get(id).node.groups[+k.split('#')[1]], kids = M.children(id).slice(g.from, g.to + 1).map(c => c.id);
+    seq.push({ done: () => mm.groupShown(k), on: () => mm.setGroup(k, true), off: () => mm.setGroup(k, false), focus: [id, ...kids] });
+  }
+  return seq;
 }
-const MindMapHas = id => { const n = S.model.get(id)?.node; return !!(n?.note && n.note.trim()); };
+function revealStep(dir) {
+  const id = S.sel; if (!id || S.mode === 'list') return;
+  const seq = revealSeq(id);
+  const it = dir > 0 ? seq.find(x => !x.done()) : [...seq].reverse().find(x => x.done());
+  if (!it) { toast(dir > 0 ? '这一层已全部揭开' : '已退回到起点'); return; }
+  if (dir > 0) it.on(); else it.off();
+  S.depth = null;
+  draw();
+  mm.ensureVisible(dir > 0 ? [...it.focus, ...(it.focus.length === 1 && mm.expanded.has(it.focus[0]) ? S.model.children(it.focus[0]).map(c => c.id) : [])] : [id]);
+}
 
 function applyStep(step, i) {
   const M = S.model;
   if (!M.has(step.node)) { toast(`路线中的节点 ${step.node} 不在当前科判里`); return; }
-  closeTemp(S.tourTemp);
-  S.tourTemp = openTemp(step.showNotes ? [step.node] : [], step.showGroups ? groupKeys(step.node) : []);
+  // reveal 像板书一样累积：只保留到这一步为止的揭开
+  const L = mm.layers.tour; L.notes.clear(); L.groups.clear();
+  (player.tour?.steps || []).slice(0, i + 1).forEach(st => (st.reveal || []).forEach(r => parseReveal(r, L)));
   mm.expanded = new Set(M.ancestors(step.node));
   mm.expandDown(step.node, step.expand ?? 1);
   S.depth = null; S.sel = step.node; mm.selected = step.node;
@@ -277,7 +288,8 @@ function openTour(tourOrId, step = 0, autoplay = true) {
 }
 function closeTour(silent) {
   player.stop();
-  if (S.tourTemp) { closeTemp(S.tourTemp); S.tourTemp = null; if (!silent) draw(false); }
+  const L = mm.layers.tour;
+  if (L.notes.size || L.groups.size) { L.notes.clear(); L.groups.clear(); if (!silent) draw(false); }
   $('tourBar').hidden = true;
   mm.bottomPad = 0;
   if (mm.focus) { mm.focus = null; if (!silent) draw(); }
@@ -308,10 +320,9 @@ function wireUI() {
   $('panelHandle').onclick = () => $('panel').classList.toggle('min');
   document.querySelectorAll('.tog').forEach(t => (t.onclick = e => {
     const b = e.target.closest('button'); if (!b) return;
-    if (b.dataset.theme) setTheme(b.dataset.theme); else setScript(b.dataset.script);
+    if (b.dataset.theme) setTheme(b.dataset.theme); else if (b.dataset.script) setScript(b.dataset.script); else setLevel(b.dataset.level);
   }));
   syncToggles();
-  syncAllFlags();
 
   $('listView').onclick = e => {
     const t = e.target.closest('[data-tog]');
@@ -327,8 +338,6 @@ function wireUI() {
     const act = e.target.closest('button')?.dataset.act;
     $('menuPop').hidden = true;
     if (act === 'fit') mm.fitAll();
-    if (act === 'allNotes') setAllNotes(!S.allNotes);
-    if (act === 'allGroups') setAllGroups(!S.allGroups);
     if (act === 'full') present();
     if (act === 'record') { recorder.start(); toast('录制开始：依讲解顺序点击节点'); }
     if (act === 'png') exportImage('png');
@@ -343,9 +352,8 @@ function wireUI() {
     results = search(S.index, si.value);
     mm.matches = new Set(results.map(r => r.node));
     // 命中注释或概要里的文字：自动展开那一条
-    closeTemp(S.searchOpened);
-    S.searchOpened = openTemp(results.filter(r => r.field === 'note').map(r => r.node),
-      results.filter(r => r.field === 'group').map(r => `${r.node}#${r.gi}`));
+    const L = mm.layers.search; L.notes.clear(); L.groups.clear();
+    results.forEach(r => { if (r.field === 'note') L.notes.add(r.node); if (r.field === 'group') { L.groups.add(`${r.node}#${r.gi}`); mm.expanded.add(r.node); } });
     if (!si.value.trim()) { sr.hidden = true; draw(false); return; }
     renderResults(sr, results, S.model); sr.hidden = false;
     for (const id of mm.matches) mm.reveal(id);
@@ -375,11 +383,12 @@ function wireUI() {
       case 'ArrowLeft': if (mm.expanded.has(id) && M.children(id).length) toggle(id); else if (M.parentOf(id)) select(M.parentOf(id), { center: true }); break;
       case 'ArrowDown': { const s = sib(1); if (s) select(s, { center: true }); break; }
       case 'ArrowUp': { const s = sib(-1); if (s) select(s, { center: true }); else if (M.parentOf(id)) select(M.parentOf(id), { center: true }); break; }
-      case 'Enter': case ' ': toggle(id); break;
+      case 'Enter': toggle(id); break;
+      case ' ': revealStep(1); break;
+      case 'Backspace': revealStep(-1); break;
       case '/': si.focus(); break;
       case 'f': case 'F': mm.fitAll(); break;
-      case 'n': if (id && MindMapHas(id)) { mm.toggleNote(id); syncAllFlags(); draw(); } break;
-      case 'N': setAllNotes(!S.allNotes); break;
+      case 'n': case 'N': if (id && MindMap.hasNote(M.get(id).node)) { mm.toggleNote(id); draw(); } break;
       case 'p': case 'P': if ($('tourBar').hidden) openTour(S.tours[0]); else (player.playing ? player.pause() : player.play()); break;
       case '.': if (!$('tourBar').hidden) player.go(player.i + 1, true); break;
       case ',': if (!$('tourBar').hidden) player.go(player.i - 1, true); break;
@@ -395,7 +404,7 @@ function wireUI() {
 
 function syncToggles() {
   document.querySelectorAll('.tog button').forEach(b => {
-    const on = b.dataset.theme ? b.dataset.theme === S.theme : b.dataset.script === S.script;
+    const on = b.dataset.theme ? b.dataset.theme === S.theme : b.dataset.script ? b.dataset.script === S.script : b.dataset.level === S.level;
     b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
   });
 }
