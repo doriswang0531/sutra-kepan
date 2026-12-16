@@ -19,6 +19,8 @@ const S = {
   theme: store.get('kepan.theme', matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'),
   script: store.get('kepan.script', 'hans'),
   mode: store.get('kepan.mode', 'h'),
+  arrange: store.get('kepan.arrange', 'top') === 'center' ? 'center' : 'top', // 横排：顶对齐 / 居中（链接参数 ?layout= 优先，但不改存下的选择）
+  focusExpand: store.get('kepan.focusExpand', '0') === '1', // 专注展开：展开一科时收起同级其他科
   level: ['gang', 'zhu', 'quan'].includes(store.get('kepan.level')) ? store.get('kepan.level') : 'gang', // 纲 / 注 / 全
   workId: null, outlineId: null, work: null, model: null, tours: [], index: [], sel: null, depth: null, tab: 'detail',
 };
@@ -50,6 +52,7 @@ async function init() {
       copyText: d => { navigator.clipboard?.writeText(panel.segText(d.id)).then(() => toast('已复制本科经文')); },
     },
   });
+  mm.arrange = S.arrange;
   player = new TourPlayer({ apply: applyStep, onEnd: () => toast('讲解结束'), model: null });
   recorder = new TourRecorder({ model: null, outlineId: '', workId: '', onPlay: t => openTour(t, 0, true) });
   wireUI();
@@ -67,12 +70,14 @@ function updateHash(extra = {}) {
   const q = new URLSearchParams();
   if (S.sel && S.sel !== S.model.root.id) q.set('n', S.sel);
   for (const [k, v] of Object.entries(extra)) if (v != null) q.set(k, v);
+  q.set('layout', S.arrange === 'center' ? 'center' : 'top'); // 分享链接带上排列方式
   const h = `#/${S.workId}/${S.outlineId}${q.toString() ? '?' + q : ''}`;
   if (location.hash !== h) history.replaceState(null, '', h);
 }
 
 async function route() {
   const { parts, q } = parseHash();
+  if ((q.layout === 'center' || q.layout === 'top') && q.layout !== S.arrange) { if (S.model && parts[0] === S.workId && parts[1] === S.outlineId) setArrange(q.layout, false); else { S.arrange = q.layout; mm.arrange = q.layout; syncToggles(); } }
   try {
     if (!parts[0]) return await showHome();
     await openOutline(parts[0], parts[1], q);
@@ -181,16 +186,42 @@ function nodeClick(id) {
   if (mm.focus) { mm.focus = null; }
   const hasKids = S.model.children(id).length > 0;
   if (S.sel === id && hasKids) return toggle(id);
-  select(id, { expand: hasKids, center: true });
+  const prev = mm.pos.get(id), opening = hasKids && !mm.expanded.has(id);
+  if (opening) focusCollapse(id);
+  if (!topMode()) return select(id, { expand: hasKids, center: true }); // 居中：原有镜头
+  select(id, { expand: hasKids });
+  mm.follow(id, prev, opening ? mm.subtreeIds(id).slice(0, 40) : [id]);
+}
+
+const topMode = () => S.mode === 'h' && S.arrange !== 'center';
+/** 切换排列方式：位移动画过渡，选中节点在屏幕上不动；展开、揭开、选中都保留 */
+function setArrange(a, save = true) {
+  if (save) store.set('kepan.arrange', a);
+  const changed = a !== S.arrange; S.arrange = a; mm.arrange = a; syncToggles();
+  if (S.workId && location.hash.startsWith('#/')) { // 只改链接里的 layout，保留讲解路线等其他参数
+    const [path, qs] = location.hash.split('?'), q = new URLSearchParams(qs || '');
+    q.set('layout', a); history.replaceState(null, '', `${path}?${q}`);
+  }
+  if (!changed || !S.model || S.mode !== 'h') return;
+  const id = mm.byId?.has(S.sel) ? S.sel : S.model.root.id, prev = mm.pos.get(id);
+  mm.render({ dur: 450 }); mm.dur = mm.animOK ? 450 : 0;
+  mm.follow(id, prev, null, { pan: false });
+}
+/** 专注展开：收起与它同级的其他已展开科（讲解播放不经过这里） */
+function focusCollapse(id) {
+  if (!S.focusExpand) return;
+  const p = S.model.parentOf(id); if (!p) return;
+  for (const c of S.model.children(p)) if (c.id !== id) mm.expanded.delete(c.id);
 }
 
 function toggle(id) {
   if (!S.model.children(id).length) return;
   S.depth = null;
-  const opening = !mm.expanded.has(id);
-  if (opening) mm.expanded.add(id); else mm.expanded.delete(id);
+  const opening = !mm.expanded.has(id), prev = mm.pos.get(id);
+  if (opening) { focusCollapse(id); mm.expanded.add(id); } else mm.expanded.delete(id);
   draw();
-  if (opening && S.mode !== 'list') mm.ensureVisible(mm.subtreeIds(id).slice(0, 40));
+  if (topMode()) mm.follow(id, prev, opening ? mm.subtreeIds(id).slice(0, 40) : [id]);
+  else if (opening && S.mode !== 'list') mm.ensureVisible(mm.subtreeIds(id).slice(0, 40)); // 居中：原有镜头
 }
 
 function setDepth(d, render = true) {
@@ -335,7 +366,7 @@ function wireUI() {
   $('panelHandle').onclick = () => { if (!$('panel').classList.toggle('min')) closeSheet(); };
   document.querySelectorAll('.tog').forEach(t => (t.onclick = e => {
     const b = e.target.closest('button'); if (!b) return;
-    if (b.dataset.theme) setTheme(b.dataset.theme); else if (b.dataset.script) setScript(b.dataset.script); else setLevel(b.dataset.level);
+    if (b.dataset.arrange) setArrange(b.dataset.arrange); else if (b.dataset.theme) setTheme(b.dataset.theme); else if (b.dataset.script) setScript(b.dataset.script); else setLevel(b.dataset.level);
   }));
   syncToggles();
 
@@ -372,6 +403,7 @@ function wireUI() {
   };
   function runAct(act) {
     if (act === 'fit') mm.fitAll();
+    if (act === 'focus') { S.focusExpand = !S.focusExpand; store.set('kepan.focusExpand', S.focusExpand ? '1' : '0'); syncToggles(); toast(S.focusExpand ? '专注展开：已开' : '专注展开：已关'); }
     if (act === 'full') present();
     if (act === 'record') { recorder.start(); toast('录制开始：依讲解顺序点击节点'); }
     if (act === 'png') exportImage('png');
@@ -449,9 +481,10 @@ function wireUI() {
 
 function syncToggles() {
   document.querySelectorAll('.tog button').forEach(b => {
-    const on = b.dataset.theme ? b.dataset.theme === S.theme : b.dataset.script ? b.dataset.script === S.script : b.dataset.level === S.level;
+    const on = b.dataset.arrange ? b.dataset.arrange === S.arrange : b.dataset.theme ? b.dataset.theme === S.theme : b.dataset.script ? b.dataset.script === S.script : b.dataset.level === S.level;
     b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
   });
+  document.querySelectorAll('[data-act=focus]').forEach(b => { b.classList.toggle('on', S.focusExpand); b.setAttribute('aria-pressed', S.focusExpand); });
 }
 
 /** 简繁切换：重建模型（保留展开状态、选中节点与镜头位置） */

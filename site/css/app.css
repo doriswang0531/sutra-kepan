@@ -89,6 +89,9 @@ kbd{font:12px var(--sans);border:1px solid var(--line);border-bottom-width:2px;b
 .menu-pop{position:absolute;right:0;top:calc(100% + 6px);background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);padding:6px;display:flex;flex-direction:column;min-width:190px;z-index:30}
 .menu-pop button{border:0;background:transparent;text-align:left;padding:8px 10px;border-radius:8px;display:flex;justify-content:space-between}
 .menu-pop button:hover{background:var(--hl)}
+.chk:before{content:"";display:inline-block;width:12px;height:12px;margin-right:8px;border:1.5px solid var(--muted);border-radius:3px;vertical-align:-1px;box-sizing:border-box}
+.chk.on:before{content:"✓";background:var(--accent);border-color:var(--accent);color:#fff;font-size:10px;line-height:9px;text-align:center}
+.menu-pop .chk{justify-content:flex-start}
 
 /* ===== 导图舞台 ===== */
 .stage{position:relative;overflow:hidden;background:var(--map-bg)}
@@ -214,7 +217,8 @@ dialog button{margin-top:10px;border:1px solid var(--line);background:var(--surf
 /* 顶栏开关组：电脑上平铺在顶栏，手机上收进 ⋯ 底部面板 */
 .opts{display:contents}
 .opt-row{display:contents}
-.opt-lab,.opts-grip,.opt-row.more{display:none}
+.opt-lab,.opts-grip,.opt-row.more,.opt-row.r4{display:none}
+.mp-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 10px}
 .bar>#tourBtn{order:2}
 .opt-row.r0>*{order:1}
 .opt-row.r1>*,.opt-row.r2>*,.opt-row.r3>*{order:3}
@@ -237,7 +241,7 @@ dialog button{margin-top:10px;border:1px solid var(--line);background:var(--surf
   .opts{display:block;position:fixed;left:0;right:0;bottom:0;z-index:40;background:var(--surface);border-top:1px solid var(--line);border-radius:18px 18px 0 0;box-shadow:var(--shadow);padding:8px 18px calc(18px + env(safe-area-inset-bottom));transform:translateY(105%);transition:transform .28s;visibility:hidden}
   .opts.open{transform:none;visibility:visible}
   .opts-grip{display:block;width:44px;height:5px;border-radius:3px;background:var(--line);margin:0 auto 10px}
-  .opt-row,.opt-row.more{display:flex;align-items:center;gap:14px;padding:9px 0}
+  .opt-row,.opt-row.more,.opt-row.r4{display:flex;align-items:center;gap:14px;padding:9px 0}
   .opt-row+.opt-row{border-top:1px solid var(--line)}
   .opt-row>*{order:0}
   .opt-lab{display:block;width:40px;flex:none;font-size:13px;color:var(--muted)}

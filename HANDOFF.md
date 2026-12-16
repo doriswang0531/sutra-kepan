@@ -70,6 +70,8 @@
 - 简繁：`site/js/zh.js` + `site/vendor/opencc-full.js`（opencc-js 1.4，繁体用 `tw` 字形，与 CBETA 一致）。只转换显示，数据不改。佛经词组保护表 `data/zh-overrides.json`。已是目标字形的文字不再转换（避免繁体原文被二次转换成「五週」「雲何」「瞭然」）。检索两边统一转简体后比对。
 - 注释与概要是可揭开的层：顶栏「纲 / 注 / 全」三档；空格逐层揭开、退格退回；讲解路线的 `reveal` 字段（见 DATA_FORMAT.md）。
 - 窗口大小或横竖屏变化：用户没拖动 / 缩放过就重新适应屏幕，否则只保证选中节点在视野内。
+- 横排布局（mindmap.js layoutH / baseLayout）：顶对齐 + 固定层级列。列位置按 rank，列宽按全树（含未展开、按注释揭开时宽度）预算；每科"上方高度"也按全树预算，所以展开 / 收起只挪下方内容。点击展开后镜头用 mm.follow 做位移补偿 + 最小平移，不缩放。⋯ 菜单「专注展开」（kepan.focusExpand，默认关）收起同级已展开科，讲解播放不受影响。
+- 排列方式：⋯ 菜单 / 面板「顶对齐 | 居中」（kepan.arrange，默认顶对齐）；链接参数 ?layout=top|center 优先但不改存下的选择，updateHash 总带上 layout。居中 = 原 XMind 排法（layoutCenter / bracketsCenter，镜头仍用 ensureVisible）。顶对齐展开超出画面时最小平移，但父节点左缘保持 ≥40px，放不下的部分留给用户拖。
 - 待办：保护表随经文录入持续补充；繁体「裡/裏」等异体字形如需与 CBETA 逐字一致，在保护表里加。
 
 ## 5. 常用命令
