@@ -80,9 +80,9 @@ function style(depth, radial, long) {
 }
 
 export class MindMap {
-  constructor(el, { onClick, onToggle, onHover, onNote, onGroup, onGroups } = {}) {
+  constructor(el, { onClick, onToggle, onHover, onNote, onGroup, onGroups, onRail } = {}) {
     this.el = el;
-    this.cb = { onClick, onToggle, onHover, onNote, onGroup, onGroups };
+    this.cb = { onClick, onToggle, onHover, onNote, onGroup, onGroups, onRail };
     this.layout = 'h';
     this.arrange = 'top';     // 横排的排列方式：top 顶对齐（固定层级列）| center 居中（XMind 式）
     this.theme = THEMES.dark;
@@ -111,8 +111,14 @@ export class MindMap {
     this.gBr = this.gz.append('g');
     this.gSel = this.gz.append('g');
     this.gNodes = this.gz.append('g');
-    this.zoom = d3.zoom().scaleExtent([0.12, 3]).on('zoom', e => { this.gz.attr('transform', e.transform); if (e.sourceEvent) this.userMoved = true; });
+    this.zoom = d3.zoom().scaleExtent([0.12, 3]).on('zoom', e => { this.gz.attr('transform', e.transform); if (e.sourceEvent) this.userMoved = true; this.drawRail(); });
     this.svg.call(this.zoom).on('dblclick.zoom', null);
+    // 题签栏（横排）：HTML 层固定在画面最左侧，不随缩放平移；总干与 A 级横线画在屏幕坐标的 SVG 层
+    this.railSvg = d3.select(el).append('svg').attr('class', 'rail-lines').attr('aria-hidden', 'true');
+    this.rail = d3.select(el).append('div').attr('class', 'rail').attr('role', 'button').attr('tabindex', '-1')
+      .on('click', e => { e.stopPropagation(); this.cb.onRail?.(); });
+    this.railName = this.rail.append('span').attr('class', 'rail-name');
+    this.railNames = { full: '', short: '' };
   }
 
   setModel(model) { this.model = model; this.clear(); }
@@ -405,11 +411,14 @@ export class MindMap {
   /* ---------- 渲染 ---------- */
   render({ animate = true, dur: durOv } = {}) {
     const T = this.theme, self = this, M = this.model;
+    if (this.railOn()) this.expanded.add(M.root.id); // 根节点由题签栏代替，始终展开
     const root = d3.hierarchy(M.root, d => (this.expanded.has(d.id) ? d.children : null));
     root.each(n => { this.measure(n); n.hasKids = !!n.data.children?.length; n.color = this.colorOf(n.data.id); });
     if (this.layout === 'radial') this.layoutRadial(root); else this.layoutH(root);
     this.root = root;
     this.nodes = root.descendants();
+    const railOn = this.railOn();
+    this.drawn = railOn ? this.nodes.filter(n => n.depth > 0) : this.nodes; // 横排：根节点由题签栏代替，导图中不画
     this.byId = new Map(this.nodes.map(n => [n.data.id, n]));
     const selPath = new Set(this.selected && this.byId.has(this.selected) ? M.get(this.selected).path : []);
     this.animOK = animate && !REDUCE.matches; // 尊重 prefers-reduced-motion
@@ -439,7 +448,7 @@ export class MindMap {
         .attr('stroke-opacity', 0).remove();
     } else {
       this.gLinks.selectAll('path.link').remove();
-      const items = this.brackets(root);
+      const items = this.brackets(root).filter(it => !railOn || it.parent.depth > 0);
       const opOf = it => (it.ids.some(id => op(id) === 1) ? 1 : 0.2);
       const shift = it => {
         const p = prevOf(it.parent.data.id), n = it.parent;
@@ -458,7 +467,7 @@ export class MindMap {
       const selItems = [];
       for (const id of selPath) {
         const n = this.byId.get(id);
-        if (n?.parent) selItems.push({ key: id, d: this.elbow(n.parent, n), color: n.color, width: (n.parent.depth === 0 ? 3 : 2) + 1, id });
+        if (n?.parent && !(railOn && n.parent.depth === 0)) selItems.push({ key: id, d: this.elbow(n.parent, n), color: n.color, width: (n.parent.depth === 0 ? 3 : 2) + 1, id });
       }
       const sp = this.gSel.selectAll('path').data(selItems, it => it.key);
       sp.enter().append('path').attr('fill', 'none').attr('stroke-linecap', 'butt').attr('stroke-linejoin', 'round')
@@ -470,7 +479,7 @@ export class MindMap {
     }
 
     // —— 节点 ——
-    const nodes = this.gNodes.selectAll('g.node').data(this.nodes, d => d.data.id);
+    const nodes = this.gNodes.selectAll('g.node').data(this.drawn, d => d.data.id);
     const enter = nodes.enter().append('g').attr('class', 'node').attr('opacity', 0)
       .attr('transform', d => {
         const p = d.parent ? prevOf(d.parent.data.id) : null;
@@ -522,6 +531,7 @@ export class MindMap {
       .attr('opacity', 0).remove();
 
     this.renderGroups(dur);
+    this.updateRail(dur);
     this.shownNotes = new Set(this.nodes.filter(n => n.box.note).map(n => n.data.id));
     this.pos = new Map(this.nodes.map(n => [n.data.id, { ox: n.ox, oy: n.oy, ix: n.ix, iy: n.iy, tx: n.tx, ty: n.ty, a: n.a, r: n.r, hasKids: n.hasKids }]));
   }
@@ -656,11 +666,64 @@ export class MindMap {
     this.shownGroups = nowShown;
   }
 
+  /* ---------- 题签栏 ---------- */
+  railOn() { return this.layout === 'h' && !!this.model; }
+  railW() { return this.railOn() ? this.rail.node().offsetWidth : 0; }
+  railTitle() {
+    const t = firstLine(this.model.root.title || '');
+    return [...t].length > 8 ? (this.railNames.short || t) : t; // 太长只显示简称，悬停看全名
+  }
+  updateRail(dur = 0) {
+    const on = this.railOn();
+    this.rail.style('display', on ? null : 'none');
+    this.el.parentNode?.classList.toggle('has-rail', on);
+    if (!on) { this.railSvg.selectAll('*').remove(); return; }
+    this.railName.text(this.railTitle());
+    this.rail.attr('title', this.railNames.full || this.model.root.title).attr('aria-label', '全经：' + (this.railNames.full || this.model.root.title))
+      .classed('sel', this.selected === this.model.root.id);
+    // 节点位移动画期间逐帧重画横线
+    this.railTimer?.stop();
+    this.drawRail();
+    if (dur) this.railTimer = d3.timer(el => { this.drawRail(); if (el > dur + 60) this.railTimer.stop(); });
+  }
+  /** 总干（题签栏右缘的竖线）+ 每个 A 级节点的横线，按节点当前的屏幕坐标画 */
+  drawRail() {
+    if (!this.railOn()) return;
+    const R = this.railW(), H = this.el.clientHeight, T = this.theme, t = d3.zoomTransform(this.svg.node());
+    const lines = [];
+    this.gNodes.selectAll('g.node').each(function (d) {
+      if (d.depth !== 1) return;
+      const m = this.transform.baseVal.consolidate()?.matrix; if (!m) return;
+      const x = t.applyX(m.e), y = t.applyY(m.f + d.box.anchor * m.d);
+      if (y < 0 || y > H || x <= R + 4) return; // 移出画面（或被题签栏盖住）的不画
+      lines.push({ id: d.data.id, x, y, color: d.color, op: +this.getAttribute('opacity') });
+    });
+    const tr = this.railSvg.selectAll('line.trunk').data([0]);
+    tr.enter().append('line').attr('class', 'trunk').merge(tr)
+      .attr('x1', R + 0.75).attr('x2', R + 0.75).attr('y1', 0).attr('y2', H)
+      .attr('stroke', T.muted).attr('stroke-opacity', 0.45).attr('stroke-width', 1.5);
+    const ls = this.railSvg.selectAll('line.a').data(lines, d => d.id);
+    ls.exit().remove();
+    ls.enter().append('line').attr('class', 'a').merge(ls)
+      .attr('x1', R + 1.5).attr('x2', d => d.x - 4).attr('y1', d => d.y).attr('y2', d => d.y)
+      .attr('stroke', d => d.color).attr('stroke-width', 3).attr('stroke-opacity', d => d.op);
+  }
+  /** 初始镜头：横排时 A 级第一列紧挨题签栏、整组 A 级上下居中；其他视图 = 适应屏幕 */
+  homeView({ dur = 0 } = {}) {
+    if (!this.railOn()) return this.fitAll({ dur, maxScale: 1 });
+    this.userMoved = false;
+    const b = this.bbox(this.drawn.filter(n => n.depth === 1).map(n => n.data.id)); if (!b) return;
+    const H = this.el.clientHeight - this.bottomPad, m = 40;
+    const k = Math.max(0.12, Math.min(1, (H - m * 2) / Math.max(b.h, 1)));
+    const t = d3.zoomIdentity.translate(this.railW() + 28 - k * b.x, H / 2 - k * (b.y + b.h / 2)).scale(k);
+    this.svg.transition().duration(dur).ease(d3.easeCubicInOut).call(this.zoom.transform, t);
+  }
+
   /* ---------- 镜头 ---------- */
   bbox(ids) {
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const id of ids) {
-      const n = this.byId.get(id); if (!n) continue;
+      const n = this.byId.get(id); if (!n || (n.depth === 0 && this.railOn())) continue;
       x0 = Math.min(x0, n.tx); y0 = Math.min(y0, n.ty);
       x1 = Math.max(x1, n.tx + n.box.w + 14); y1 = Math.max(y1, n.ty + n.box.h);
       if (this.layout === 'h' && n.parent?.data.groups) x1 = Math.max(x1, n.tx + n.box.w + 300); // 概要括号与说明
@@ -670,15 +733,15 @@ export class MindMap {
   }
   fitBox(b, { pad = 60, maxScale = 1.25, dur = 850 } = {}) {
     if (!b) return;
-    const W = this.el.clientWidth, H = this.el.clientHeight - this.bottomPad;
+    const L = this.railW(), W = this.el.clientWidth - L, H = this.el.clientHeight - this.bottomPad; // 扣除题签栏
     let k = Math.min(maxScale, (W - pad * 2) / Math.max(b.w, 1), (H - pad * 2) / Math.max(b.h, 1));
     k = Math.max(0.12, k);
-    const t = d3.zoomIdentity.translate(W / 2 - k * (b.x + b.w / 2), H / 2 - k * (b.y + b.h / 2)).scale(k);
+    const t = d3.zoomIdentity.translate(L + W / 2 - k * (b.x + b.w / 2), H / 2 - k * (b.y + b.h / 2)).scale(k);
     this.svg.transition().duration(dur).ease(d3.easeCubicInOut).call(this.zoom.transform, t);
   }
   fitAll(opts) {
     this.userMoved = false;
-    const b = this.bbox(this.nodes.map(n => n.data.id));
+    const b = this.bbox(this.drawn.map(n => n.data.id));
     if (b && this.layout === 'h') {
       try { const gb = this.gGroups.node().getBBox(); if (gb.width) b.w = Math.max(b.w, gb.x + gb.width - b.x); } catch (e) { /* 未渲染时忽略 */ }
     }
@@ -689,12 +752,12 @@ export class MindMap {
   ensureVisible(ids) {
     const b = this.bbox(ids); if (!b) return;
     const t = d3.zoomTransform(this.svg.node());
-    const W = this.el.clientWidth, H = this.el.clientHeight - this.bottomPad, m = 40;
+    const L = this.railW(), W = this.el.clientWidth, H = this.el.clientHeight - this.bottomPad, m = 40;
     const sx0 = t.applyX(b.x), sy0 = t.applyY(b.y), sx1 = t.applyX(b.x + b.w), sy1 = t.applyY(b.y + b.h);
-    if (sx0 >= m && sy0 >= m && sx1 <= W - m && sy1 <= H - m) return;
-    if (b.w * t.k > W - 2 * m || b.h * t.k > H - 2 * m) return this.fitBox(b, { maxScale: t.k, dur: 700 });
+    if (sx0 >= L + m && sy0 >= m && sx1 <= W - m && sy1 <= H - m) return;
+    if (b.w * t.k > W - L - 2 * m || b.h * t.k > H - 2 * m) return this.fitBox(b, { maxScale: t.k, dur: 700 });
     let dx = 0, dy = 0;
-    if (sx0 < m) dx = m - sx0; else if (sx1 > W - m) dx = W - m - sx1;
+    if (sx0 < L + m) dx = L + m - sx0; else if (sx1 > W - m) dx = W - m - sx1;
     if (sy0 < m) dy = m - sy0; else if (sy1 > H - m) dy = H - m - sy1;
     this.svg.transition().duration(600).ease(d3.easeCubicOut).call(this.zoom.translateBy, dx / t.k, dy / t.k);
   }
@@ -707,16 +770,17 @@ export class MindMap {
     if (b) {
       const W = this.el.clientWidth, H = this.el.clientHeight - this.bottomPad, m = 40;
       // keep：平移后必须仍 ≥ m 的屏幕坐标（父节点左缘 / 被点节点上缘），新内容放不下的部分留给用户拖
-      const axis = (lo, hi, size, keep) => {
-        if (lo < m) return m - lo;
-        if (hi > size - m) return Math.min(0, Math.max(size - m - hi, m - keep));
+      const L = this.railW();
+      const axis = (lo, hi, size, keep, m0) => {
+        if (lo < m0) return m0 - lo;
+        if (hi > size - m) return Math.min(0, Math.max(size - m - hi, m0 - keep));
         return 0;
       };
-      const par = n.parent || n;
+      const par = n.parent && !(n.parent.depth === 0 && this.railOn()) ? n.parent : n; // 根节点在题签栏里
       const sx0 = t.applyX(b.x) + ex, sx1 = t.applyX(b.x + b.w) + ex, sy0 = t.applyY(b.y) + ey, sy1 = t.applyY(b.y + b.h) + ey;
       // 超出时只平移到刚好放下；放不下时以左上角（被点节点）为准，不把它推出画面
       const keepX = t.applyX(par.tx) + ex, keepY = Math.min(t.applyY(n.ty), t.applyY(par.ty)) + ey;
-      ex += axis(Math.min(sx0, keepX), sx1, W, keepX); ey += axis(Math.min(sy0, keepY), sy1, H, keepY);
+      ex += axis(Math.min(sx0, keepX), sx1, W, keepX, L + m); ey += axis(Math.min(sy0, keepY), sy1, H, keepY, m);
     }
     if (Math.abs(ex) < 0.5 && Math.abs(ey) < 0.5) return;
     this.svg.transition().duration(this.dur || 0).ease(d3.easeCubicOut).call(this.zoom.translateBy, ex / k, ey / k);
@@ -728,7 +792,14 @@ export class MindMap {
 
   /* ---------- 导出 ---------- */
   exportSVG() {
-    const b = this.bbox(this.nodes.map(n => n.data.id));
+    const b = this.bbox(this.drawn.map(n => n.data.id));
+    const rail = this.railOn(), title = rail ? [...this.railTitle()] : [];
+    const FS = 26, TW = rail ? 110 : 0;
+    if (rail) { // 经题竖排放得下
+      const need = title.length * FS * 1.15 + 20;
+      if (b.h < need) { b.y -= (need - b.h) / 2; b.h = need; }
+      b.x -= TW; b.w += TW;
+    }
     try { const gb = this.gGroups.node().getBBox(); if (gb.width) b.w = Math.max(b.w, gb.x + gb.width - b.x); } catch (e) { /* ignore */ }
     const pad = 40;
     const clone = this.svg.node().cloneNode(true);
@@ -743,6 +814,17 @@ export class MindMap {
     Object.entries({ x: b.x - pad, y: b.y - pad, width: b.w + pad * 2, height: b.h + pad * 2, fill: this.theme.bg })
       .forEach(([k, v]) => bg.setAttribute(k, v));
     clone.insertBefore(bg, clone.querySelector('g'));
+    if (rail) { // 题签：经题竖排 + 总干 + A 级横线
+      const NS = 'http://www.w3.org/2000/svg', g = document.createElementNS(NS, 'g');
+      const el = (tag, attrs, parent = g) => { const e = document.createElementNS(NS, tag); Object.entries(attrs).forEach(([k, v]) => e.setAttribute(k, v)); parent.appendChild(e); return e; };
+      const As = this.drawn.filter(n => n.depth === 1), ax = Math.min(...As.map(n => n.ix)), trunkX = ax - 28, cy = b.y + b.h / 2;
+      el('line', { x1: trunkX, x2: trunkX, y1: b.y - pad, y2: b.y + b.h + pad, stroke: this.theme.muted, 'stroke-opacity': 0.45, 'stroke-width': 1.5 });
+      As.forEach(n => el('line', { x1: trunkX, x2: n.ix - 4, y1: n.iy, y2: n.iy, stroke: n.color, 'stroke-width': 3 }));
+      const tx = el('text', { 'font-family': SERIF, 'font-size': FS, 'font-weight': 700, fill: this.theme.text, 'text-anchor': 'middle' });
+      const y0 = cy - (title.length - 1) * FS * 1.15 / 2;
+      title.forEach((ch, i) => { const sp = el('tspan', { x: trunkX - 40, y: y0 + i * FS * 1.15, 'dominant-baseline': 'central' }, tx); sp.textContent = ch; });
+      clone.appendChild(g);
+    }
     return { svg: new XMLSerializer().serializeToString(clone), w: b.w + pad * 2, h: b.h + pad * 2 };
   }
 }

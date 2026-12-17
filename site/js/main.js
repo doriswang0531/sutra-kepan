@@ -36,6 +36,7 @@ async function init() {
   Z.watchUI();
   mm = new MindMap($('map'), {
     onClick: nodeClick, onToggle: id => toggle(id),
+    onRail: () => { if (player.playing) player.pause(); mm.focus = null; select(S.model.root.id); },
     onNote: id => { mm.toggleNote(id); draw(); },
     onGroups: id => { mm.toggleGroups(id); draw(); },
     onGroup: key => { mm.setGroup(key, false); draw(); },
@@ -140,13 +141,14 @@ async function openOutline(w, o, q) {
     $('home').hidden = true; $('viewer').hidden = false;
     closeTour(true);
     mm.setModel(S.model); mm.focus = null; mm.matches = new Set();
+    mm.railNames = { full: work.title, short: work.shortTitle || '' };
     mm.setLevel(S.level); Object.values(mm.layers).forEach(L => { L.notes.clear(); L.groups.clear(); });
     panel.setModel(S.model, work);
     setDepth(defaultDepth(S.model), false);
     setMode(S.mode, true);
     if (isNarrow()) $('panel').classList.add('min');
     mm.userMoved = false;
-    requestAnimationFrame(() => mm.fitAll({ dur: 0, maxScale: 1 }));
+    requestAnimationFrame(() => mm.homeView());
   }
   if (q.n && S.model.has(q.n)) select(q.n, { center: true });
   else if (!S.sel) select(S.model.root.id, { render: false });
@@ -473,7 +475,7 @@ function wireUI() {
     clearTimeout(rt);
     rt = setTimeout(() => {
       if (S.mode === 'list' || $('viewer').hidden) return;
-      if (!mm.userMoved) mm.fitAll({ dur: 0, maxScale: 1 });
+      if (!mm.userMoved) mm.homeView();
       else if (S.sel) mm.ensureVisible([S.sel]);
     }, 150);
   });
@@ -502,7 +504,7 @@ function setScript(sc) {
   S.index = buildIndex(S.model);
   player.model = S.model;
   recorder.model = S.model;
-  mm.setModel(S.model);
+  mm.setModel(S.model); mm.railNames = { full: S.work.title, short: S.work.shortTitle || "" };
   mm.expanded = exp; mm.selected = sel;
   panel.setModel(S.model, S.work);
   if ($('searchInput').value.trim()) $('searchInput').oninput(); else draw(false);
