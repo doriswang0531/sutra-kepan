@@ -25,7 +25,6 @@ export const THEMES = {
 
 // 导图配色方案：第 1、2、3…个 A 级分支依次取色，不够就循环（只影响分支色）
 export const PALETTES = [
-  { id: 'classic', name: '经典', colors: null }, // null = 主题自带（亮 / 暗各一套）
   { id: 'rainbow', name: '缤纷', colors: ['#F9423A', '#F6A04D', '#F3D321', '#00BC7B', '#486AFF', '#4D49BE'] },
   { id: 'bloom', name: '繁花', colors: ['#FA8155', '#FFAD36', '#B7C82B', '#0098B9', '#7574BC', '#A165A8'] },
   { id: 'sunset', name: '暖阳', colors: ['#A61D39', '#C53F4D', '#FA8155', '#FFA787', '#FFBE71', '#F2D96E'] },
@@ -36,7 +35,7 @@ export const PALETTES = [
   { id: 'coral', name: '珊瑚', colors: ['#FFA787', '#F19896', '#DEC4CA', '#5BAFC4', '#FFBE71'] },
   { id: 'forest', name: '森林', colors: ['#D3BD6C', '#ADB66B', '#76B18A', '#54A39B'] },
 ];
-export const paletteColors = (id, themeName = 'light') => PALETTES.find(p => p.id === id)?.colors || THEMES[themeName].branch.slice(0, 3);
+export const paletteColors = id => (PALETTES.find(p => p.id === id) || PALETTES[0]).colors;
 // 对比度（WCAG）：不足时沿 HSL 亮度加深（浅底）或调亮（深底）
 const lum = c => { const r = d3.rgb(c); return [r.r, r.g, r.b].map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }).reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0); };
 const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
@@ -54,6 +53,10 @@ const STUB = 10;   // 展开按钮之后到主干的引线
 const TWIG = 16;   // 主干到子节点的横枝
 const BADGE = 17;  // 节点右缘到展开按钮外缘
 const HGAP = BADGE + STUB + TWIG;
+const IND = 28;      // 树形 / 组织结构图：下级缩进
+const VGAP = 8;      // 竖排时同级间距
+const ORG_ROW = 52;  // 组织结构图：根与一级科之间
+const ORG_COL = 40;  // 组织结构图：一级科之间
 const mix = (a, b, t) => d3.interpolateRgb(a, b)(t);
 
 const mctx = document.createElement('canvas').getContext('2d');
@@ -105,13 +108,13 @@ function style(depth, radial, long) {
 }
 
 export class MindMap {
-  constructor(el, { onClick, onToggle, onHover, onNote, onGroup, onGroups, onRail } = {}) {
+  constructor(el, { onClick, onToggle, onHover, onNote, onGroup, onGroups } = {}) {
     this.el = el;
-    this.cb = { onClick, onToggle, onHover, onNote, onGroup, onGroups, onRail };
+    this.cb = { onClick, onToggle, onHover, onNote, onGroup, onGroups };
     this.layout = 'h';
-    this.arrange = 'top';     // 横排的排列方式：top 顶对齐（固定层级列）| center 居中（XMind 式）
+    this.arrange = 'logic';   // 导图排版：logic 逻辑图 | brace 括号图 | org 组织结构图 | tree 树形图
     this.theme = THEMES.dark;
-    this.palette = 'classic';
+    this.palette = 'rainbow';
     this.expanded = new Set();
     this.selected = null;
     this.focus = null;       // Set<id>：讲解聚焦时，其余节点变暗
@@ -137,18 +140,12 @@ export class MindMap {
     this.gBr = this.gz.append('g');
     this.gSel = this.gz.append('g');
     this.gNodes = this.gz.append('g');
-    this.zoom = d3.zoom().scaleExtent([0.12, 3]).on('zoom', e => { this.gz.attr('transform', e.transform); if (e.sourceEvent) this.userMoved = true; this.drawRail(); });
+    this.zoom = d3.zoom().scaleExtent([0.12, 3]).on('zoom', e => { this.gz.attr('transform', e.transform); if (e.sourceEvent) this.userMoved = true; });
     this.svg.call(this.zoom).on('dblclick.zoom', null);
-    // 题签栏（横排）：HTML 层固定在画面最左侧，不随缩放平移；总干与 A 级横线画在屏幕坐标的 SVG 层
-    this.railSvg = d3.select(el).append('svg').attr('class', 'rail-lines').attr('aria-hidden', 'true');
-    this.rail = d3.select(el).append('div').attr('class', 'rail').attr('role', 'button').attr('tabindex', '-1')
-      .on('click', e => { e.stopPropagation(); this.cb.onRail?.(); });
-    this.railName = this.rail.append('span').attr('class', 'rail-name');
-    this.railNames = { full: '', short: '' };
   }
 
   setModel(model) { this.model = model; this.clear(); }
-  clear() { this.pos.clear(); this.base = null; [this.gGroups, this.gLinks, this.gBr, this.gSel, this.gNodes].forEach(g => g.selectAll('*').remove()); }
+  clear() { this.pos.clear(); [this.gGroups, this.gLinks, this.gBr, this.gSel, this.gNodes].forEach(g => g.selectAll('*').remove()); }
   setTheme(name) { this.theme = THEMES[name] || THEMES.dark; }
 
   /* ---------- 展开状态 ---------- */
@@ -225,7 +222,7 @@ export class MindMap {
     const anchor = radial ? null : s.py + lh * lines.length / 2; // 连线接在标题行
     // 展开的注释块：标题下方浅灰小块
     let note = null;
-    if (hasNote && (this._forceNote || this.noteShown(d.id))) {
+    if (hasNote && this.noteShown(d.id)) {
       const fs = 12.5, nlh = fs * 1.5, pad = 8, maxW = radial ? 220 : 280;
       let nl = wrapAll(d.note.trim(), fs, maxW - pad * 2);
       const long = nl.length > NOTE_MAX, full = this.noteFull.has(d.id);
@@ -239,31 +236,42 @@ export class MindMap {
     n.box = { w, h, lines, lh, sub, lw, gap, ls, s, icon, gicon, note, anchor: anchor ?? h / 2 };
   }
 
-  /** 全树（含未展开）的基准尺寸：每级列宽、每科"顶端到标题行"的距离。与展开、揭开状态无关，只算一次。 */
-  baseLayout() {
-    if (this.base) return this.base;
-    const M = this.model, colW = [], up = new Map();
-    this._forceNote = true; // 列宽按注释揭开时的宽度预留，揭开注释也不挪列
-    for (const inf of M.info.values()) {
-      const n = { depth: inf.depth, data: inf.node };
-      this.measure(n);
-      colW[inf.rank] = Math.max(colW[inf.rank] || 0, n.box.w);
-      up.set(inf.id, n.box.anchor);
-    }
-    this._forceNote = false;
-    // up：本科及其首个下级（递归）标题行以上需要的高度 —— 预先按全树算，展开时上方不挪
-    const fu = id => {
-      const k = M.children(id), a = up.get(id);
-      const v = k.length ? Math.max(a, fu(k[0].id)) : a;
-      up.set(id, v); return v;
+  layoutH(root) {
+    if (this.arrange === 'org') return this.layoutOrg(root);
+    if (this.arrange === 'tree') return this.layoutTree(root);
+    return this.layoutCenter(root); // 逻辑图、括号图：父节点居中于子节点
+  }
+  static fin(n, x, y) {
+    n.tx = n.px = n.ix = x; n.ty = y; n.py = n.iy = n.oy = y + n.box.anchor; n.ox = x + n.box.w;
+  }
+  /** 竖排缩进：子节点在父节点下方、向右缩进一级；返回子树底边 */
+  stackDown(n, x, y) {
+    MindMap.fin(n, x, y);
+    let b = y + n.box.h;
+    if (n.children) for (const c of n.children) b = this.stackDown(c, x + IND, b + VGAP);
+    return b;
+  }
+  /** 树形图：根在左上，逐级向右缩进、从上往下排；展开只影响下方 */
+  layoutTree(root) { this.stackDown(root, 0, 0); }
+  /** 组织结构图：根在上方居中，一级科横排一行；二级起在各自父节点下方竖排缩进 */
+  layoutOrg(root) {
+    const width = n => {
+      let w = n.box.w + (n.hasKids ? BADGE + 4 : 0);
+      if (n.children) {
+        w = Math.max(w, IND + d3.max(n.children, width));
+        if (n.data.groups?.length) w += 270; // 概要括号与说明放在子节点右侧
+      }
+      return w;
     };
-    fu(M.root.id);
-    const colX = [0];
-    for (let r = 1; r < colW.length; r++) colX[r] = colX[r - 1] + (colW[r - 1] || 0) + HGAP;
-    return (this.base = { colW, colX, up });
+    MindMap.fin(root, 0, 0);
+    const kids = root.children || [];
+    if (!kids.length) return;
+    let x = 0; const y = root.box.h + ORG_ROW;
+    for (const c of kids) { this.stackDown(c, x, y); x += width(c) + ORG_COL; }
+    const cx = (c => c.tx + c.box.w / 2), mid = (cx(kids[0]) + cx(kids[kids.length - 1])) / 2;
+    MindMap.fin(root, mid - root.box.w / 2, 0);
   }
 
-  layoutH(root) { return this.arrange === 'center' ? this.layoutCenter(root) : this.layoutTop(root); }
 
   layoutCenter(root) {
     // XMind 式：子树按高度纵向堆叠，父节点的标题行对齐到子节点（首末）标题行的中间，保证不重叠。
@@ -295,30 +303,6 @@ export class MindMap {
     });
   }
 
-  layoutTop(root) {
-    // 顶对齐 + 固定层级列：父节点标题行与第一个下级同一行，下级依次往下排；
-    // 横向位置只由科判字母（rank）决定，展开 / 收起只影响下方内容。
-    const GAP = 8, B = this.baseLayout(), M = this.model;
-    const place = (n, top) => {
-      const up = B.up.get(n.data.id), a = n.box.anchor;
-      n.py = top + up;
-      let bot = n.py - a + n.box.h;
-      if (n.children) {
-        const c0 = n.children[0];
-        let y = n.py - B.up.get(c0.data.id);
-        for (const c of n.children) { y = place(c, y) + GAP; }
-        bot = Math.max(bot, y - GAP);
-      }
-      return bot;
-    };
-    place(root, 0);
-    root.each(n => {
-      n.px = B.colX[M.get(n.data.id).rank];
-      n.tx = n.px; n.ty = n.py - n.box.anchor;
-      n.ox = n.px + n.box.w; n.oy = n.py; n.ix = n.px; n.iy = n.py;
-    });
-  }
-
   layoutRadial(root) {
     const maxW = [];
     root.each(n => { maxW[n.depth] = Math.max(maxW[n.depth] || 0, n.box.w); });
@@ -339,8 +323,7 @@ export class MindMap {
   colorOf(id) {
     const inf = this.model.get(id);
     if (!inf || inf.depth === 0) return this.theme.root[0];
-    const T = this.theme, cs = PALETTES.find(p => p.id === this.palette)?.colors;
-    if (!cs) return T.branch[inf.branch % T.branch.length];
+    const T = this.theme, cs = (PALETTES.find(p => p.id === this.palette) || PALETTES[0]).colors;
     const c = cs[inf.branch % cs.length];
     return T === THEMES.dark ? readable(c, T.bg) : c; // 暗色：太深的调亮
   }
@@ -358,8 +341,57 @@ export class MindMap {
   /* ---------- 括号式连线（横向） ---------- */
   // 每个父节点一条 path：引线 + 竖直主干（两端圆角）+ 横枝。根节点各一级分支颜色不同，主干按分支切段，互不重叠。
   // 所有层级括号转角改为直角：去掉圆角的二次曲线段
-  brackets(root) { return (this.arrange === 'center' ? this.bracketsCenter(root) : this.bracketsTop(root)).map(it => ({ ...it, d: sq(it.d) })); }
-  elbow(p, c) { return sq(this.arrange === 'center' ? this.elbowCenter(p, c) : this.elbowTop(p, c)); }
+  brackets(root) {
+    const a = this.arrange;
+    if (a === 'brace') return this.bracketsBrace(root);
+    if (a === 'org' || a === 'tree') return this.bracketsArms(root);
+    return this.bracketsCenter(root).map(it => ({ ...it, d: sq(it.d) }));
+  }
+  elbow(p, c) {
+    const a = this.arrange;
+    if (a === 'brace') return null; // 括号图：选中路径不另画
+    if (a === 'org' || a === 'tree') return this.arm(p, c);
+    return sq(this.elbowCenter(p, c));
+  }
+  /** 树形 / 组织结构图：父 → 子的直角折线 */
+  arm(p, c) {
+    if (this.arrange === 'org' && p.depth === 0) {
+      const rx = p.tx + p.box.w / 2, rb = p.ty + p.box.h, my = rb + ORG_ROW / 2, cx = c.tx + c.box.w / 2;
+      return `M${rx},${rb}V${my}H${cx}V${c.ty - 1}`;
+    }
+    const vx = p.tx + IND / 2, y0 = p.ty + p.box.h;
+    return `M${vx},${y0}V${c.iy}H${c.tx - 3}`;
+  }
+  bracketsArms(root) {
+    const out = [];
+    for (const p of root.descendants()) {
+      const kids = p.children; if (!kids?.length) continue;
+      const w = p.depth === 0 ? 3 : 2;
+      const ref = p.depth === 0 && this.arrange === 'org' ? (k => Math.abs(k.tx + k.box.w / 2 - (p.tx + p.box.w / 2))) : (k => k.iy);
+      // 根的各分支颜色不同：远的先画，近的在上层
+      [...kids].sort((a, b) => ref(b) - ref(a)).forEach(k =>
+        out.push({ key: 'arm:' + k.data.id, parent: p, color: k.color, width: w, ids: [p.data.id, k.data.id], d: this.arm(p, k) }));
+    }
+    return out;
+  }
+  /** 括号图：父子之间一个「{」，尖指向父节点；单个子节点用直线 */
+  bracketsBrace(root) {
+    const out = [];
+    for (const p of root.descendants()) {
+      const kids = p.children; if (!kids?.length) continue;
+      const x0 = p.ox + BADGE, py = p.oy, w = p.depth === 0 ? 3 : 2;
+      const color = p.depth === 0 ? this.theme.root[0] : kids[0].color;
+      const ids = [p.data.id, ...kids.map(k => k.data.id)];
+      if (kids.length === 1) { out.push({ key: p.data.id, parent: p, color, width: w, ids, d: `M${x0},${py}H${kids[0].ix - 3}` }); continue; }
+      const yA = kids[0].iy, yB = kids[kids.length - 1].iy;
+      const xs = d3.min(kids, k => k.ix) - 13, xe = xs + 7, xt = xs - 8;
+      const r = Math.min(9, (yB - yA) / 4), ym = Math.max(yA + 2 * r, Math.min(yB - 2 * r, py));
+      const d = `M${x0},${py}H${xt}` +
+        `M${xe},${yA}Q${xs},${yA} ${xs},${yA + r}V${ym - r}Q${xs},${ym} ${xt},${ym}Q${xs},${ym} ${xs},${ym + r}V${yB - r}Q${xs},${yB} ${xe},${yB}`;
+      out.push({ key: p.data.id, parent: p, color, width: w, ids, d });
+    }
+    return out;
+  }
 
   bracketsCenter(root) {
     const out = [];
@@ -409,53 +441,20 @@ export class MindMap {
     return `M${x0},${py}H${tx - r}Q${tx},${py} ${tx},${py + dir * r}V${y - dir * r}Q${tx},${y} ${tx + r},${y}H${c.ix}`;
   }
 
-  bracketsTop(root) {
-    // 顶对齐括号：引线从父节点直通第一个下级；主干从第一个画到最后一个下级，只在下端圆角。
-    // 根节点各一级分支颜色不同，主干按分支切段。
-    const out = [];
-    for (const p of root.descendants()) {
-      const kids = p.children; if (!kids?.length) continue;
-      const x0 = p.ox + BADGE, py = p.oy, tx = Math.min(...kids.map(k => k.ix)) - TWIG;
-      const w = p.depth === 0 ? 3 : 2, hw = w / 2;
-      const ys = kids.map(k => k.iy);
-      const gapMin = kids.length > 1 ? d3.min(ys.slice(1).map((y, i) => y - ys[i])) : 16;
-      const r = 0;
-      const segs = kids.map((k, i) => {
-        if (i === 0) return `M${x0},${py}H${k.ix}`;
-        const y0 = ys[i - 1], y = k.iy;
-        return i === kids.length - 1
-          ? `M${tx},${y0}V${y - r}Q${tx},${y} ${tx + r},${y}H${k.ix}`
-          : `M${tx},${y0}V${y}M${tx + hw},${y}H${k.ix}`;
-      });
-      if (p.depth > 0) out.push({ key: p.data.id, parent: p, color: kids[0].color, width: w, ids: [p.data.id, ...kids.map(k => k.data.id)], d: segs.join('') });
-      else kids.forEach((k, i) => out.push({ key: i ? k.data.id : p.data.id + '#stub', parent: p, color: k.color, width: w, ids: i ? [k.data.id] : [p.data.id, k.data.id], d: segs[i] }));
-    }
-    return out;
-  }
-  // 父 → 某一子的单条折线（选中路径用）：引线到主干，向下，下端圆角
-  elbowTop(p, c) {
-    const x0 = p.ox + BADGE, py = p.oy, y = c.iy, tx = c.ix - TWIG;
-    if (Math.abs(y - py) < 0.5) return `M${x0},${py}H${c.ix}`;
-    const r = 0;
-    return `M${x0},${py}H${tx}M${tx},${py}V${y - r}Q${tx},${y} ${tx + r},${y}H${c.ix}`;
-  }
-
   /* ---------- 渲染 ---------- */
   render({ animate = true, dur: durOv } = {}) {
     const T = this.theme, self = this, M = this.model;
-    if (this.railOn()) this.expanded.add(M.root.id); // 根节点由题签栏代替，始终展开
     const root = d3.hierarchy(M.root, d => (this.expanded.has(d.id) ? d.children : null));
     root.each(n => { this.measure(n); n.hasKids = !!n.data.children?.length; n.color = this.colorOf(n.data.id); });
     if (this.layout === 'radial') this.layoutRadial(root); else this.layoutH(root);
     this.root = root;
     this.nodes = root.descendants();
-    const railOn = this.railOn();
-    this.drawn = railOn ? this.nodes.filter(n => n.depth > 0) : this.nodes; // 横排：根节点由题签栏代替，导图中不画
+    this.drawn = this.nodes;
     this.byId = new Map(this.nodes.map(n => [n.data.id, n]));
     const selPath = new Set(this.selected && this.byId.has(this.selected) ? M.get(this.selected).path : []);
     this.animOK = animate && !REDUCE.matches; // 尊重 prefers-reduced-motion
-    const top = this.layout === 'h' && this.arrange !== 'center';
-    const dur = this.animOK ? (durOv ?? (top ? 350 : 600)) : 0;
+    const down = this.layout === 'h' && (this.arrange === 'org' || this.arrange === 'tree'); // 竖排：从父节点处滑出
+    const dur = this.animOK ? (durOv ?? 500) : 0;
     this.dur = dur;
     const tr = this.svg.transition().duration(dur).ease(d3.easeCubicOut);
     const prevOf = id => this.pos.get(this.visibleAncestorIn(id, this.pos)) || null;
@@ -480,7 +479,7 @@ export class MindMap {
         .attr('stroke-opacity', 0).remove();
     } else {
       this.gLinks.selectAll('path.link').remove();
-      const items = this.brackets(root).filter(it => !railOn || it.parent.depth > 0);
+      const items = this.brackets(root);
       const opOf = it => (it.ids.some(id => op(id) === 1) ? 1 : 0.2);
       const shift = it => {
         const p = prevOf(it.parent.data.id), n = it.parent;
@@ -499,7 +498,8 @@ export class MindMap {
       const selItems = [];
       for (const id of selPath) {
         const n = this.byId.get(id);
-        if (n?.parent && !(railOn && n.parent.depth === 0)) selItems.push({ key: id, d: this.elbow(n.parent, n), color: n.color, width: (n.parent.depth === 0 ? 3 : 2) + 1, id });
+        const ed = n?.parent && this.elbow(n.parent, n);
+        if (ed) selItems.push({ key: id, d: ed, color: n.color, width: (n.parent.depth === 0 ? 3 : 2) + 1, id });
       }
       const sp = this.gSel.selectAll('path').data(selItems, it => it.key);
       sp.enter().append('path').attr('fill', 'none').attr('stroke-linecap', 'butt').attr('stroke-linejoin', 'miter')
@@ -517,7 +517,7 @@ export class MindMap {
         const p = d.parent ? prevOf(d.parent.data.id) : null;
         if (!p) return `translate(${d.tx},${d.ty})`;
         // 横排：从父节点处向右滑出（纵向已在终点）；放射：从父节点处放大
-        return top ? `translate(${p.ox},${d.ty})` : `translate(${p.ox},${p.oy - d.box.h / 2}) scale(.6)`;
+        return down ? `translate(${p.tx + IND},${p.ty})` : `translate(${p.ox},${p.oy - d.box.h / 2}) scale(.6)`;
       });
     enter.append('rect').attr('class', 'bg');
     enter.append('rect').attr('class', 'hl');
@@ -558,12 +558,11 @@ export class MindMap {
       .attr('transform', function (d) {
         const p = nowOf(d.data.id);
         if (!p) return d3.select(this).attr('transform');
-        return top ? `translate(${p.ox},${d.ty})` : `translate(${p.ox - 20},${p.oy - 10}) scale(.4)`;
+        return down ? `translate(${p.tx + IND},${p.ty})` : `translate(${p.ox - 20},${p.oy - 10}) scale(.4)`;
       })
       .attr('opacity', 0).remove();
 
     this.renderGroups(dur);
-    this.updateRail(dur);
     this.shownNotes = new Set(this.nodes.filter(n => n.box.note).map(n => n.data.id));
     this.pos = new Map(this.nodes.map(n => [n.data.id, { ox: n.ox, oy: n.oy, ix: n.ix, iy: n.iy, tx: n.tx, ty: n.ty, a: n.a, r: n.r, hasKids: n.hasKids }]));
   }
@@ -698,69 +697,11 @@ export class MindMap {
     this.shownGroups = nowShown;
   }
 
-  /* ---------- 题签栏 ---------- */
-  railOn() { return this.layout === 'h' && !!this.model; }
-  railW() { return this.railOn() ? this.rail.node().offsetWidth : 0; }
-  railTitle() {
-    const t = firstLine(this.model.root.title || '');
-    return [...t].length > 8 ? (this.railNames.short || t) : t; // 太长只显示简称，悬停看全名
-  }
-  updateRail(dur = 0) {
-    const on = this.railOn();
-    this.rail.style('display', on ? null : 'none');
-    this.el.parentNode?.classList.toggle('has-rail', on);
-    if (!on) { this.railSvg.selectAll('*').remove(); return; }
-    this.railName.text(this.railTitle());
-    this.rail.attr('title', this.railNames.full || this.model.root.title).attr('aria-label', '全经：' + (this.railNames.full || this.model.root.title))
-      .classed('sel', this.selected === this.model.root.id);
-    // 节点位移动画期间逐帧重画横线
-    this.railTimer?.stop();
-    this.drawRail();
-    if (dur) this.railTimer = d3.timer(el => { this.drawRail(); if (el > dur + 60) this.railTimer.stop(); });
-  }
-  /** 总干（题签栏右缘的竖线）+ 每个 A 级节点的横线，按节点当前的屏幕坐标画 */
-  drawRail() {
-    // 根节点直角括号（屏幕坐标）：经题右侧引线 → 汇合点（经题高度）→ 每个 A 级各一条分支色折线；离汇合点近的在上层
-    if (!this.railOn()) return;
-    const R = this.railW(), t = d3.zoomTransform(this.svg.node());
-    const er = this.el.getBoundingClientRect(), nr = this.railName.node().getBoundingClientRect();
-    const jx = R + 10, jy = nr.top - er.top + nr.height / 2, x0 = nr.right - er.left + 6;
-    const arms = [];
-    this.gNodes.selectAll('g.node').each(function (d) {
-      if (d.depth !== 1) return;
-      const m = this.transform.baseVal.consolidate()?.matrix; if (!m) return;
-      const x = t.applyX(m.e), y = t.applyY(m.f + d.box.anchor * m.d);
-      arms.push({ id: d.data.id, d: `M${jx},${jy}V${y}H${Math.max(jx, x - 4)}`, dist: Math.abs(y - jy), y, color: d.color, op: +this.getAttribute('opacity') });
-    });
-    arms.sort((a, b) => b.dist - a.dist); // 远的先画，近的在上层
-    const near = arms[arms.length - 1];
-    this.railSvg.selectAll('line.trunk').remove();
-    const lead = this.railSvg.selectAll('path.lead').data(near ? [near] : []);
-    lead.exit().remove();
-    const ps = this.railSvg.selectAll('path.a').data(arms, d => d.id);
-    ps.exit().remove();
-    ps.enter().append('path').attr('class', 'a').attr('fill', 'none').attr('stroke-linejoin', 'miter').attr('stroke-linecap', 'butt').merge(ps)
-      .attr('d', d => d.d).attr('stroke', d => d.color).attr('stroke-width', 3).attr('stroke-opacity', d => d.op).order();
-    lead.enter().append('path').attr('class', 'lead').attr('fill', 'none').merge(lead)
-      .attr('d', `M${x0},${jy}H${jx + 1.5}`).attr('stroke', d => d.color).attr('stroke-width', 3).raise();
-  }
-
-  /** 初始镜头：横排时 A 级第一列紧挨题签栏、整组 A 级上下居中；其他视图 = 适应屏幕 */
-  homeView({ dur = 0 } = {}) {
-    if (!this.railOn()) return this.fitAll({ dur, maxScale: 1 });
-    this.userMoved = false;
-    const b = this.bbox(this.drawn.filter(n => n.depth === 1).map(n => n.data.id)); if (!b) return;
-    const H = this.el.clientHeight - this.bottomPad, m = 40;
-    const k = Math.max(0.12, Math.min(1, (H - m * 2) / Math.max(b.h, 1)));
-    const t = d3.zoomIdentity.translate(this.railW() + 28 - k * b.x, H / 2 - k * (b.y + b.h / 2)).scale(k);
-    this.svg.transition().duration(dur).ease(d3.easeCubicInOut).call(this.zoom.transform, t);
-  }
-
   /* ---------- 镜头 ---------- */
   bbox(ids) {
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const id of ids) {
-      const n = this.byId.get(id); if (!n || (n.depth === 0 && this.railOn())) continue;
+      const n = this.byId.get(id); if (!n) continue;
       x0 = Math.min(x0, n.tx); y0 = Math.min(y0, n.ty);
       x1 = Math.max(x1, n.tx + n.box.w + 14); y1 = Math.max(y1, n.ty + n.box.h);
       if (this.layout === 'h' && n.parent?.data.groups) x1 = Math.max(x1, n.tx + n.box.w + 300); // 概要括号与说明
@@ -770,7 +711,7 @@ export class MindMap {
   }
   fitBox(b, { pad = 60, maxScale = 1.25, dur = 850 } = {}) {
     if (!b) return;
-    const L = this.railW(), W = this.el.clientWidth - L, H = this.el.clientHeight - this.bottomPad; // 扣除题签栏
+    const L = 0, W = this.el.clientWidth, H = this.el.clientHeight - this.bottomPad;
     let k = Math.min(maxScale, (W - pad * 2) / Math.max(b.w, 1), (H - pad * 2) / Math.max(b.h, 1));
     k = Math.max(0.12, k);
     const t = d3.zoomIdentity.translate(L + W / 2 - k * (b.x + b.w / 2), H / 2 - k * (b.y + b.h / 2)).scale(k);
@@ -789,7 +730,7 @@ export class MindMap {
   ensureVisible(ids) {
     const b = this.bbox(ids); if (!b) return;
     const t = d3.zoomTransform(this.svg.node());
-    const L = this.railW(), W = this.el.clientWidth, H = this.el.clientHeight - this.bottomPad, m = 40;
+    const L = 0, W = this.el.clientWidth, H = this.el.clientHeight - this.bottomPad, m = 40;
     const sx0 = t.applyX(b.x), sy0 = t.applyY(b.y), sx1 = t.applyX(b.x + b.w), sy1 = t.applyY(b.y + b.h);
     if (sx0 >= L + m && sy0 >= m && sx1 <= W - m && sy1 <= H - m) return;
     if (b.w * t.k > W - L - 2 * m || b.h * t.k > H - 2 * m) return this.fitBox(b, { maxScale: t.k, dur: 700 });
@@ -807,21 +748,22 @@ export class MindMap {
     if (b) {
       const W = this.el.clientWidth, H = this.el.clientHeight - this.bottomPad, m = 40;
       // keep：平移后必须仍 ≥ m 的屏幕坐标（父节点左缘 / 被点节点上缘），新内容放不下的部分留给用户拖
-      const L = this.railW();
+      const L = 0;
       const axis = (lo, hi, size, keep, m0) => {
         if (lo < m0) return m0 - lo;
         if (hi > size - m) return Math.min(0, Math.max(size - m - hi, m0 - keep));
         return 0;
       };
-      const par = n.parent && !(n.parent.depth === 0 && this.railOn()) ? n.parent : n; // 根节点在题签栏里
+      const par = n.parent || n;
       const sx0 = t.applyX(b.x) + ex, sx1 = t.applyX(b.x + b.w) + ex, sy0 = t.applyY(b.y) + ey, sy1 = t.applyY(b.y + b.h) + ey;
       // 超出时只平移到刚好放下；放不下时以左上角（被点节点）为准，不把它推出画面
-      const keepX = t.applyX(par.tx) + ex, keepY = Math.min(t.applyY(n.ty), t.applyY(par.ty)) + ey;
+      const keepX = Math.min(t.applyX(par.tx), t.applyX(n.tx)) + ex, keepY = Math.min(t.applyY(n.ty), t.applyY(par.ty)) + ey;
       ex += axis(Math.min(sx0, keepX), sx1, W, keepX, L + m); ey += axis(Math.min(sy0, keepY), sy1, H, keepY, m);
     }
     if (Math.abs(ex) < 0.5 && Math.abs(ey) < 0.5) return;
     this.svg.transition().duration(this.dur || 0).ease(d3.easeCubicOut).call(this.zoom.translateBy, ex / k, ey / k);
   }
+  homeView({ dur = 0 } = {}) { this.fitAll({ dur, maxScale: 1 }); }
   zoomBy(f) { this.userMoved = true; this.svg.transition().duration(300).call(this.zoom.scaleBy, f); }
   subtreeIds(id) {
     const n = this.byId.get(id); return n ? n.descendants().map(x => x.data.id) : [id];
@@ -830,14 +772,6 @@ export class MindMap {
   /* ---------- 导出 ---------- */
   exportSVG() {
     const b = this.bbox(this.drawn.map(n => n.data.id));
-    const rail = this.railOn(), title = rail ? [...this.railTitle()] : [];
-    const FS = 26, TW = rail ? 110 : 0;
-    if (rail) { // 经题竖排放得下
-      const need = title.length * FS * 1.15 + 20;
-      if (b.h < need) { b.y -= (need - b.h) / 2; b.h = need; }
-      b.x -= TW; b.w += TW;
-    }
-    try { const gb = this.gGroups.node().getBBox(); if (gb.width) b.w = Math.max(b.w, gb.x + gb.width - b.x); } catch (e) { /* ignore */ }
     const pad = 40;
     const clone = this.svg.node().cloneNode(true);
     clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
@@ -851,20 +785,6 @@ export class MindMap {
     Object.entries({ x: b.x - pad, y: b.y - pad, width: b.w + pad * 2, height: b.h + pad * 2, fill: this.theme.bg })
       .forEach(([k, v]) => bg.setAttribute(k, v));
     clone.insertBefore(bg, clone.querySelector('g'));
-    if (rail) { // 题签：经题竖排 + 总干 + A 级横线
-      const NS = 'http://www.w3.org/2000/svg', g = document.createElementNS(NS, 'g');
-      const el = (tag, attrs, parent = g) => { const e = document.createElementNS(NS, tag); Object.entries(attrs).forEach(([k, v]) => e.setAttribute(k, v)); parent.appendChild(e); return e; };
-      const As = this.drawn.filter(n => n.depth === 1), ax = Math.min(...As.map(n => n.ix)), trunkX = ax - 28, cy = b.y + b.h / 2;
-      // 根节点直角括号：汇合点在经题高度，离它近的分支画在上层
-      [...As].sort((p, q) => Math.abs(q.iy - cy) - Math.abs(p.iy - cy)).forEach(n =>
-        el('path', { d: `M${trunkX},${cy}V${n.iy}H${n.ix - 4}`, fill: 'none', stroke: n.color, 'stroke-width': 3, 'stroke-linejoin': 'miter' }));
-      const nearA = [...As].sort((p, q) => Math.abs(p.iy - cy) - Math.abs(q.iy - cy))[0];
-      if (nearA) el('path', { d: `M${trunkX - 40 + FS / 2 + 6},${cy}H${trunkX + 1.5}`, fill: 'none', stroke: nearA.color, 'stroke-width': 3 });
-      const tx = el('text', { 'font-family': SERIF, 'font-size': FS, 'font-weight': 700, fill: this.theme.text, 'text-anchor': 'middle' });
-      const y0 = cy - (title.length - 1) * FS * 1.15 / 2;
-      title.forEach((ch, i) => { const sp = el('tspan', { x: trunkX - 40, y: y0 + i * FS * 1.15, 'dominant-baseline': 'central' }, tx); sp.textContent = ch; });
-      clone.appendChild(g);
-    }
     return { svg: new XMLSerializer().serializeToString(clone), w: b.w + pad * 2, h: b.h + pad * 2 };
   }
 }

@@ -70,10 +70,8 @@
 - 简繁：`site/js/zh.js` + `site/vendor/opencc-full.js`（opencc-js 1.4，繁体用 `tw` 字形，与 CBETA 一致）。只转换显示，数据不改。佛经词组保护表 `data/zh-overrides.json`。已是目标字形的文字不再转换（避免繁体原文被二次转换成「五週」「雲何」「瞭然」）。检索两边统一转简体后比对。
 - 注释与概要是可揭开的层：顶栏「纲 / 注 / 全」三档；空格逐层揭开、退格退回；讲解路线的 `reveal` 字段（见 DATA_FORMAT.md）。
 - 窗口大小或横竖屏变化：用户没拖动 / 缩放过就重新适应屏幕，否则只保证选中节点在视野内。
-- 横排布局（mindmap.js layoutH / baseLayout）：顶对齐 + 固定层级列。列位置按 rank，列宽按全树（含未展开、按注释揭开时宽度）预算；每科"上方高度"也按全树预算，所以展开 / 收起只挪下方内容。点击展开后镜头用 mm.follow 做位移补偿 + 最小平移，不缩放。⋯ 菜单「专注展开」（kepan.focusExpand，默认关）收起同级已展开科，讲解播放不受影响。
-- 排列方式：⋯ 菜单 / 面板「顶对齐 | 居中」（kepan.arrange，默认顶对齐）；链接参数 ?layout=top|center 优先但不改存下的选择，updateHash 总带上 layout。居中 = 原 XMind 排法（layoutCenter / bracketsCenter，镜头仍用 ensureVisible）。顶对齐展开超出画面时最小平移，但父节点左缘保持 ≥40px，放不下的部分留给用户拖。
-- 题签栏（横排两种排法）：mindmap.js 在 #map 里加 HTML .rail（经题竖排，72px / 手机 56px）和屏幕坐标的 .rail-lines SVG（总干 + A 级横线，zoom 与节点动画时 drawRail 重画）。导图不画根节点；fitBox / ensureVisible / follow 扣除栏宽；初始镜头 homeView；导出时把经题、总干、A 级横线画进图。经题超过 8 字显示 shortTitle。
-- 根节点直角括号：drawRail 按 A 级节点屏幕位置画（汇合点在经题高度，近的在上层），导出同样画。所有括号直角（brackets/elbow 外包 sq 去掉圆角段）。样式面板（顶栏「样式」，手机在 ⋯ 面板）：排列方式 + 配色方案。PALETTES 在 mindmap.js；序号和按钮数字用 inkOf 自动加深到对比度 4.5，暗色下 colorOf 也调亮。kepan.palette / ?palette= 规则同 layout。
+- 导图排版（mindmap.js layoutH 分派）：logic 逻辑图（layoutCenter + 直角括号，默认）、brace 括号图（同布局 + 「{」）、org 组织结构图（layoutOrg：一级横排，其下 stackDown 竖排缩进）、tree 树形图（stackDown）。kepan.arrange / ?layout=，旧值 top→tree、center→logic。点击展开 / 收起用 mm.follow：被点节点位移补偿，超出时最小平移，保证它和父节点在画面内。⋯ 菜单「专注展开」（kepan.focusExpand）收起同级，讲解不受影响。
+- 样式面板（顶栏「样式」，手机在 ⋯ 面板）：四种排版缩略图 + 配色色盘。PALETTES 在 mindmap.js，默认缤纷（旧 classic→rainbow）；序号和按钮数字用 inkOf 加深到对比度 4.5，暗色下 colorOf 也调亮。kepan.palette / ?palette= 规则同 layout。所有括号直角（sq 去掉圆角段，括号图除外）。
 - 待办：保护表随经文录入持续补充；繁体「裡/裏」等异体字形如需与 CBETA 逐字一致，在保护表里加。
 
 ## 5. 常用命令

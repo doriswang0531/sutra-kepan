@@ -15,12 +15,14 @@ const store = {
   get: (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } },
   set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* ignore */ } },
 };
+/** 排版名：旧值 top → 树形图，center → 逻辑图 */
+function normArrange(v) { return { top: 'tree', center: 'logic' }[v] || (['logic', 'brace', 'org', 'tree'].includes(v) ? v : 'logic'); }
 const S = {
   theme: store.get('kepan.theme', matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'),
   script: store.get('kepan.script', 'hans'),
   mode: store.get('kepan.mode', 'h'),
-  arrange: store.get('kepan.arrange', 'top') === 'center' ? 'center' : 'top', // 横排：顶对齐 / 居中（链接参数 ?layout= 优先，但不改存下的选择）
-  palette: PALETTES.some(p => p.id === store.get('kepan.palette')) ? store.get('kepan.palette') : 'classic', // 导图配色（?palette= 优先，不改存下的选择）
+  arrange: normArrange(store.get('kepan.arrange', 'logic')), // 导图排版（链接参数 ?layout= 优先，但不改存下的选择）
+  palette: PALETTES.some(p => p.id === store.get('kepan.palette')) ? store.get('kepan.palette') : 'rainbow', // 导图配色（?palette= 优先，不改存下的选择）
   focusExpand: store.get('kepan.focusExpand', '0') === '1', // 专注展开：展开一科时收起同级其他科
   level: ['gang', 'zhu', 'quan'].includes(store.get('kepan.level')) ? store.get('kepan.level') : 'gang', // 纲 / 注 / 全
   workId: null, outlineId: null, work: null, model: null, tours: [], index: [], sel: null, depth: null, tab: 'detail',
@@ -37,7 +39,6 @@ async function init() {
   Z.watchUI();
   mm = new MindMap($('map'), {
     onClick: nodeClick, onToggle: id => toggle(id),
-    onRail: () => { if (player.playing) player.pause(); mm.focus = null; select(S.model.root.id); },
     onNote: id => { mm.toggleNote(id); draw(); },
     onGroups: id => { mm.toggleGroups(id); draw(); },
     onGroup: key => { mm.setGroup(key, false); draw(); },
@@ -73,7 +74,7 @@ function updateHash(extra = {}) {
   const q = new URLSearchParams();
   if (S.sel && S.sel !== S.model.root.id) q.set('n', S.sel);
   for (const [k, v] of Object.entries(extra)) if (v != null) q.set(k, v);
-  q.set('layout', S.arrange === 'center' ? 'center' : 'top'); // 分享链接带上排列方式与配色
+  q.set('layout', S.arrange); // 分享链接带上排列方式与配色
   q.set('palette', S.palette);
   const h = `#/${S.workId}/${S.outlineId}${q.toString() ? '?' + q : ''}`;
   if (location.hash !== h) history.replaceState(null, '', h);
@@ -81,8 +82,9 @@ function updateHash(extra = {}) {
 
 async function route() {
   const { parts, q } = parseHash();
+  if (q.palette === 'classic') q.palette = 'rainbow'; // 旧链接
   if (q.palette && q.palette !== S.palette && PALETTES.some(p => p.id === q.palette)) { if (S.model) setPalette(q.palette, false); else { S.palette = q.palette; mm.palette = q.palette; syncToggles(); } }
-  if ((q.layout === 'center' || q.layout === 'top') && q.layout !== S.arrange) { if (S.model && parts[0] === S.workId && parts[1] === S.outlineId) setArrange(q.layout, false); else { S.arrange = q.layout; mm.arrange = q.layout; syncToggles(); } }
+  if (q.layout && normArrange(q.layout) !== S.arrange) { const a = normArrange(q.layout); if (S.model && parts[0] === S.workId && parts[1] === S.outlineId) setArrange(a, false); else { S.arrange = a; mm.arrange = a; syncToggles(); } }
   try {
     if (!parts[0]) return await showHome();
     await openOutline(parts[0], parts[1], q);
@@ -145,7 +147,6 @@ async function openOutline(w, o, q) {
     $('home').hidden = true; $('viewer').hidden = false;
     closeTour(true);
     mm.setModel(S.model); mm.focus = null; mm.matches = new Set();
-    mm.railNames = { full: work.title, short: work.shortTitle || '' };
     mm.setLevel(S.level); Object.values(mm.layers).forEach(L => { L.notes.clear(); L.groups.clear(); });
     panel.setModel(S.model, work);
     setDepth(defaultDepth(S.model), false);
@@ -194,12 +195,12 @@ function nodeClick(id) {
   if (S.sel === id && hasKids) return toggle(id);
   const prev = mm.pos.get(id), opening = hasKids && !mm.expanded.has(id);
   if (opening) focusCollapse(id);
-  if (!topMode()) return select(id, { expand: hasKids, center: true }); // 居中：原有镜头
+  if (S.mode !== 'h') return select(id, { expand: hasKids, center: true }); // 放射：原有镜头
   select(id, { expand: hasKids });
   mm.follow(id, prev, opening ? mm.subtreeIds(id).slice(0, 40) : [id]);
 }
 
-const topMode = () => S.mode === 'h' && S.arrange !== 'center';
+const topMode = () => S.mode === 'h'; // 导图（四种排版）：点击展开用位移补偿镜头
 /** 切换排列方式：位移动画过渡，选中节点在屏幕上不动；展开、揭开、选中都保留 */
 function setArrange(a, save = true) {
   if (save) store.set('kepan.arrange', a);
@@ -227,13 +228,15 @@ function setPalette(id, save = true) {
 }
 /** 样式面板（电脑：样式按钮弹出；手机：⋯ 面板里）：排列方式 + 配色方案 */
 const ARR_ICON = {
-  top: '<svg width="56" height="30" viewBox="0 0 56 30" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2" y="3" width="12" height="6" rx="1.5"/><path d="M14 6H24M20 6V24H24M20 15H24"/><rect x="24" y="3" width="14" height="6" rx="1.5"/><rect x="24" y="12" width="14" height="6" rx="1.5"/><rect x="24" y="21" width="14" height="6" rx="1.5"/></svg>',
-  center: '<svg width="56" height="30" viewBox="0 0 56 30" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2" y="12" width="12" height="6" rx="1.5"/><path d="M14 15H20M20 6V24M20 6H24M20 24H24M20 15H24"/><rect x="24" y="3" width="14" height="6" rx="1.5"/><rect x="24" y="12" width="14" height="6" rx="1.5"/><rect x="24" y="21" width="14" height="6" rx="1.5"/></svg>',
+  logic: '<svg width="60" height="36" viewBox="0 0 60 36" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="14" width="14" height="8" rx="2"/><path d="M17 18H26M26 6V30M26 6H32M26 18H32M26 30H32"/><rect x="32" y="2" width="22" height="8" rx="2"/><rect x="32" y="14" width="22" height="8" rx="2"/><rect x="32" y="26" width="22" height="8" rx="2"/></svg>',
+  brace: '<svg width="60" height="36" viewBox="0 0 60 36" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="14" width="14" height="8" rx="2"/><path d="M17 18H21M31 4Q27 4 27 8V14Q27 18 22 18Q27 18 27 22V28Q27 32 31 32"/><rect x="33" y="2" width="22" height="8" rx="2"/><rect x="33" y="14" width="22" height="8" rx="2"/><rect x="33" y="26" width="22" height="8" rx="2"/></svg>',
+  org: '<svg width="60" height="36" viewBox="0 0 60 36" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="21" y="2" width="18" height="7" rx="2"/><path d="M30 9V13M10 13H50M10 13V16M30 13V16M50 13V16M6 23V31H10"/><rect x="2" y="16" width="16" height="6" rx="2"/><rect x="22" y="16" width="16" height="6" rx="2"/><rect x="42" y="16" width="16" height="6" rx="2"/><rect x="10" y="28" width="12" height="6" rx="2"/></svg>',
+  tree: '<svg width="60" height="36" viewBox="0 0 60 36" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="4" y="2" width="20" height="7" rx="2"/><path d="M9 9V30M9 18H16M9 30H16M21 22V27H26"/><rect x="16" y="15" width="22" height="6" rx="2"/><rect x="16" y="27" width="22" height="6" rx="2"/></svg>',
 };
 function buildStyle() {
   const ring = cs => { const n = cs.length; return `conic-gradient(${cs.map((c, i) => `${c} ${i * 360 / n}deg ${(i + 1) * 360 / n}deg`).join(',')})`; };
-  const html = `<div class="st-h">排列方式</div>
-    <div class="arr-opts">${[['top', '顶对齐'], ['center', '居中']].map(([k, n]) => `<button class="arr-opt" data-arrange="${k}" aria-pressed="false">${ARR_ICON[k]}<span>${n}</span></button>`).join('')}</div>
+  const html = `<div class="st-h">排版</div>
+    <div class="arr-opts">${[['logic', '逻辑图'], ['brace', '括号图'], ['org', '组织结构图'], ['tree', '树形图']].map(([k, n]) => `<button class="arr-opt" data-arrange="${k}" title="${n}" aria-label="排版：${n}" aria-pressed="false">${ARR_ICON[k]}</button>`).join('')}</div>
     <div class="st-h">配色方案</div>
     <div class="pals">${PALETTES.map(p => `<button class="pal" data-palette="${p.id}" title="${p.name}" aria-label="配色：${p.name}" aria-pressed="false" style="--g:${ring(paletteColors(p.id, 'light'))}"></button>`).join('')}</div>`;
   for (const el of [$('stylePanel'), $('styleSheet')]) {
@@ -545,7 +548,7 @@ function setScript(sc) {
   S.index = buildIndex(S.model);
   player.model = S.model;
   recorder.model = S.model;
-  mm.setModel(S.model); mm.railNames = { full: S.work.title, short: S.work.shortTitle || "" };
+  mm.setModel(S.model);
   mm.expanded = exp; mm.selected = sel;
   panel.setModel(S.model, S.work);
   if ($('searchInput').value.trim()) $('searchInput').oninput(); else draw(false);
