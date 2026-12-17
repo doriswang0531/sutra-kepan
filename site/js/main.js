@@ -3,7 +3,7 @@
 //       #/<work>/<outline>?n=<节点id>&tour=<路线id>&step=<步>
 import * as D from './data.js';
 import { buildModel, defaultDepth, firstLine } from './model.js';
-import { MindMap } from './mindmap.js';
+import { MindMap, PALETTES, paletteColors } from './mindmap.js';
 import { Panel, esc } from './panel.js';
 import { buildIndex, search, renderResults } from './search.js';
 import { TourPlayer, TourRecorder } from './tour.js';
@@ -20,6 +20,7 @@ const S = {
   script: store.get('kepan.script', 'hans'),
   mode: store.get('kepan.mode', 'h'),
   arrange: store.get('kepan.arrange', 'top') === 'center' ? 'center' : 'top', // 横排：顶对齐 / 居中（链接参数 ?layout= 优先，但不改存下的选择）
+  palette: PALETTES.some(p => p.id === store.get('kepan.palette')) ? store.get('kepan.palette') : 'classic', // 导图配色（?palette= 优先，不改存下的选择）
   focusExpand: store.get('kepan.focusExpand', '0') === '1', // 专注展开：展开一科时收起同级其他科
   level: ['gang', 'zhu', 'quan'].includes(store.get('kepan.level')) ? store.get('kepan.level') : 'gang', // 纲 / 注 / 全
   workId: null, outlineId: null, work: null, model: null, tours: [], index: [], sel: null, depth: null, tab: 'detail',
@@ -47,13 +48,14 @@ async function init() {
   panel = new Panel({
     detailEl: $('tabDetail'), textEl: $('tabText'),
     onSelect: id => select(id, { center: true, expand: true }),
-    colorOf: id => mm.colorOf(id),
+    colorOf: id => mm.inkOf(id),
     actions: {
       readHere: () => { setTab('text'); panel.highlightText(S.sel, true); },
       copyText: d => { navigator.clipboard?.writeText(panel.segText(d.id)).then(() => toast('已复制本科经文')); },
     },
   });
-  mm.arrange = S.arrange;
+  mm.arrange = S.arrange; mm.palette = S.palette;
+  buildStyle();
   player = new TourPlayer({ apply: applyStep, onEnd: () => toast('讲解结束'), model: null });
   recorder = new TourRecorder({ model: null, outlineId: '', workId: '', onPlay: t => openTour(t, 0, true) });
   wireUI();
@@ -71,13 +73,15 @@ function updateHash(extra = {}) {
   const q = new URLSearchParams();
   if (S.sel && S.sel !== S.model.root.id) q.set('n', S.sel);
   for (const [k, v] of Object.entries(extra)) if (v != null) q.set(k, v);
-  q.set('layout', S.arrange === 'center' ? 'center' : 'top'); // 分享链接带上排列方式
+  q.set('layout', S.arrange === 'center' ? 'center' : 'top'); // 分享链接带上排列方式与配色
+  q.set('palette', S.palette);
   const h = `#/${S.workId}/${S.outlineId}${q.toString() ? '?' + q : ''}`;
   if (location.hash !== h) history.replaceState(null, '', h);
 }
 
 async function route() {
   const { parts, q } = parseHash();
+  if (q.palette && q.palette !== S.palette && PALETTES.some(p => p.id === q.palette)) { if (S.model) setPalette(q.palette, false); else { S.palette = q.palette; mm.palette = q.palette; syncToggles(); } }
   if ((q.layout === 'center' || q.layout === 'top') && q.layout !== S.arrange) { if (S.model && parts[0] === S.workId && parts[1] === S.outlineId) setArrange(q.layout, false); else { S.arrange = q.layout; mm.arrange = q.layout; syncToggles(); } }
   try {
     if (!parts[0]) return await showHome();
@@ -200,14 +204,48 @@ const topMode = () => S.mode === 'h' && S.arrange !== 'center';
 function setArrange(a, save = true) {
   if (save) store.set('kepan.arrange', a);
   const changed = a !== S.arrange; S.arrange = a; mm.arrange = a; syncToggles();
-  if (S.workId && location.hash.startsWith('#/')) { // 只改链接里的 layout，保留讲解路线等其他参数
-    const [path, qs] = location.hash.split('?'), q = new URLSearchParams(qs || '');
-    q.set('layout', a); history.replaceState(null, '', `${path}?${q}`);
-  }
+  setHashParam('layout', a);
   if (!changed || !S.model || S.mode !== 'h') return;
   const id = mm.byId?.has(S.sel) ? S.sel : S.model.root.id, prev = mm.pos.get(id);
   mm.render({ dur: 450 }); mm.dur = mm.animOK ? 450 : 0;
   mm.follow(id, prev, null, { pan: false });
+}
+/** 只改链接里的一个参数，保留讲解路线等其他参数 */
+function setHashParam(k, v) {
+  if (!S.workId || !location.hash.startsWith('#/')) return;
+  const [path, qs] = location.hash.split('?'), q = new URLSearchParams(qs || '');
+  q.set(k, v); history.replaceState(null, '', `${path}?${q}`);
+}
+/** 配色方案：只换分支色，位置不变 */
+function setPalette(id, save = true) {
+  if (!PALETTES.some(p => p.id === id)) return;
+  if (save) store.set('kepan.palette', id);
+  S.palette = id; mm.palette = id; syncToggles(); setHashParam('palette', id);
+  if (!S.model) return;
+  draw(false);
+  if (S.sel) panel.showDetail(S.sel);
+}
+/** 样式面板（电脑：样式按钮弹出；手机：⋯ 面板里）：排列方式 + 配色方案 */
+const ARR_ICON = {
+  top: '<svg width="56" height="30" viewBox="0 0 56 30" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2" y="3" width="12" height="6" rx="1.5"/><path d="M14 6H24M20 6V24H24M20 15H24"/><rect x="24" y="3" width="14" height="6" rx="1.5"/><rect x="24" y="12" width="14" height="6" rx="1.5"/><rect x="24" y="21" width="14" height="6" rx="1.5"/></svg>',
+  center: '<svg width="56" height="30" viewBox="0 0 56 30" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2" y="12" width="12" height="6" rx="1.5"/><path d="M14 15H20M20 6V24M20 6H24M20 24H24M20 15H24"/><rect x="24" y="3" width="14" height="6" rx="1.5"/><rect x="24" y="12" width="14" height="6" rx="1.5"/><rect x="24" y="21" width="14" height="6" rx="1.5"/></svg>',
+};
+function buildStyle() {
+  const ring = cs => { const n = cs.length; return `conic-gradient(${cs.map((c, i) => `${c} ${i * 360 / n}deg ${(i + 1) * 360 / n}deg`).join(',')})`; };
+  const html = `<div class="st-h">排列方式</div>
+    <div class="arr-opts">${[['top', '顶对齐'], ['center', '居中']].map(([k, n]) => `<button class="arr-opt" data-arrange="${k}" aria-pressed="false">${ARR_ICON[k]}<span>${n}</span></button>`).join('')}</div>
+    <div class="st-h">配色方案</div>
+    <div class="pals">${PALETTES.map(p => `<button class="pal" data-palette="${p.id}" title="${p.name}" aria-label="配色：${p.name}" aria-pressed="false" style="--g:${ring(paletteColors(p.id, 'light'))}"></button>`).join('')}</div>`;
+  for (const el of [$('stylePanel'), $('styleSheet')]) {
+    el.innerHTML = html;
+    el.onclick = e => {
+      e.stopPropagation();
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.arrange) setArrange(b.dataset.arrange); else if (b.dataset.palette) setPalette(b.dataset.palette);
+    };
+  }
+  $('styleBtn').onclick = e => { e.stopPropagation(); const p = $('stylePop'); p.hidden = !p.hidden; $('styleBtn').setAttribute('aria-expanded', !p.hidden); $('menuPop').hidden = true; };
+  document.addEventListener('click', e => { if (!e.target.closest('.style-wrap')) { $('stylePop').hidden = true; $('styleBtn').setAttribute('aria-expanded', false); } });
 }
 /** 专注展开：收起与它同级的其他已展开科（讲解播放不经过这里） */
 function focusCollapse(id) {
@@ -382,6 +420,7 @@ function wireUI() {
   // 菜单
   $('menuBtn').onclick = e => {
     e.stopPropagation();
+    $('stylePop').hidden = true;
     if (isNarrow()) { if ($('opts').classList.contains('open')) closeSheet(); else openSheet(); return; }
     $('menuPop').hidden = !$('menuPop').hidden;
   };
@@ -486,6 +525,8 @@ function syncToggles() {
     const on = b.dataset.arrange ? b.dataset.arrange === S.arrange : b.dataset.theme ? b.dataset.theme === S.theme : b.dataset.script ? b.dataset.script === S.script : b.dataset.level === S.level;
     b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
   });
+  document.querySelectorAll('[data-arrange]').forEach(b => { const on = b.dataset.arrange === S.arrange; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  document.querySelectorAll('[data-palette]').forEach(b => { const on = b.dataset.palette === S.palette; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
   document.querySelectorAll('[data-act=focus]').forEach(b => { b.classList.toggle('on', S.focusExpand); b.setAttribute('aria-pressed', S.focusExpand); });
 }
 

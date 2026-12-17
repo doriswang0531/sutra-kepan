@@ -23,6 +23,31 @@ export const THEMES = {
   },
 };
 
+// 导图配色方案：第 1、2、3…个 A 级分支依次取色，不够就循环（只影响分支色）
+export const PALETTES = [
+  { id: 'classic', name: '经典', colors: null }, // null = 主题自带（亮 / 暗各一套）
+  { id: 'rainbow', name: '缤纷', colors: ['#F9423A', '#F6A04D', '#F3D321', '#00BC7B', '#486AFF', '#4D49BE'] },
+  { id: 'bloom', name: '繁花', colors: ['#FA8155', '#FFAD36', '#B7C82B', '#0098B9', '#7574BC', '#A165A8'] },
+  { id: 'sunset', name: '暖阳', colors: ['#A61D39', '#C53F4D', '#FA8155', '#FFA787', '#FFBE71', '#F2D96E'] },
+  { id: 'ocean', name: '海蓝', colors: ['#0D47A1', '#1976D2', '#2196F3'] },
+  { id: 'pastel', name: '粉彩', colors: ['#E7C2C0', '#F3D4B2', '#A8D4CC'] },
+  { id: 'earth', name: '大地', colors: ['#745C5C', '#4C5765', '#76B18A', '#9DB6A5', '#CEBBA8'] },
+  { id: 'dusk', name: '暮色', colors: ['#0B5D99', '#534E96', '#7B4083', '#A23E6A', '#C34150'] },
+  { id: 'coral', name: '珊瑚', colors: ['#FFA787', '#F19896', '#DEC4CA', '#5BAFC4', '#FFBE71'] },
+  { id: 'forest', name: '森林', colors: ['#D3BD6C', '#ADB66B', '#76B18A', '#54A39B'] },
+];
+export const paletteColors = (id, themeName = 'light') => PALETTES.find(p => p.id === id)?.colors || THEMES[themeName].branch.slice(0, 3);
+// 对比度（WCAG）：不足时沿 HSL 亮度加深（浅底）或调亮（深底）
+const lum = c => { const r = d3.rgb(c); return [r.r, r.g, r.b].map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }).reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0); };
+const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+export function readable(c, bg, min = 4.5) {
+  if (contrast(c, bg) >= min) return c;
+  const h = d3.hsl(c), dark = lum(bg) < 0.2;
+  for (let i = 0; i < 40 && contrast(h.formatHex(), bg) < min; i++) h.l = Math.max(0, Math.min(1, h.l + (dark ? 0.025 : -0.025)));
+  return h.formatHex();
+}
+
+const sq = d => d.replace(/Q[-\d.e]+,[-\d.e]+ [-\d.e]+,[-\d.e]+/g, '');
 const SERIF = '"Noto Serif SC","Source Han Serif SC","Noto Serif CJK SC","Songti SC","STSong","SimSun",serif';
 const SANS = '"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",sans-serif';
 const STUB = 10;   // 展开按钮之后到主干的引线
@@ -86,6 +111,7 @@ export class MindMap {
     this.layout = 'h';
     this.arrange = 'top';     // 横排的排列方式：top 顶对齐（固定层级列）| center 居中（XMind 式）
     this.theme = THEMES.dark;
+    this.palette = 'classic';
     this.expanded = new Set();
     this.selected = null;
     this.focus = null;       // Set<id>：讲解聚焦时，其余节点变暗
@@ -313,8 +339,13 @@ export class MindMap {
   colorOf(id) {
     const inf = this.model.get(id);
     if (!inf || inf.depth === 0) return this.theme.root[0];
-    return this.theme.branch[inf.branch % this.theme.branch.length];
+    const T = this.theme, cs = PALETTES.find(p => p.id === this.palette)?.colors;
+    if (!cs) return T.branch[inf.branch % T.branch.length];
+    const c = cs[inf.branch % cs.length];
+    return T === THEMES.dark ? readable(c, T.bg) : c; // 暗色：太深的调亮
   }
+  /** 文字用的分支色（序号、按钮数字等）：与背景对比度 ≥ 4.5 */
+  inkOf(id) { return readable(this.colorOf(id), this.theme.bg); }
 
   linkPath(s, t) {
     if (this.layout === 'radial') {
@@ -326,8 +357,9 @@ export class MindMap {
 
   /* ---------- 括号式连线（横向） ---------- */
   // 每个父节点一条 path：引线 + 竖直主干（两端圆角）+ 横枝。根节点各一级分支颜色不同，主干按分支切段，互不重叠。
-  brackets(root) { return this.arrange === 'center' ? this.bracketsCenter(root) : this.bracketsTop(root); }
-  elbow(p, c) { return this.arrange === 'center' ? this.elbowCenter(p, c) : this.elbowTop(p, c); }
+  // 所有层级括号转角改为直角：去掉圆角的二次曲线段
+  brackets(root) { return (this.arrange === 'center' ? this.bracketsCenter(root) : this.bracketsTop(root)).map(it => ({ ...it, d: sq(it.d) })); }
+  elbow(p, c) { return sq(this.arrange === 'center' ? this.elbowCenter(p, c) : this.elbowTop(p, c)); }
 
   bracketsCenter(root) {
     const out = [];
@@ -343,7 +375,7 @@ export class MindMap {
       }
       const ys = kids.map(k => k.iy);
       const gapMin = d3.min(ys.slice(1).map((y, i) => y - ys[i]));
-      const r = Math.max(1, Math.min(8, gapMin / 2));
+      const r = 0;
       const yA = ys[0], yB = ys[ys.length - 1];
       const twig = k => `M${tx + hw},${k.iy}H${k.ix}`;
       if (p.depth > 0) {
@@ -373,7 +405,7 @@ export class MindMap {
   elbowCenter(p, c) {
     const x0 = p.ox + BADGE, tx = x0 + STUB, py = p.oy, y = c.iy;
     if (Math.abs(y - py) < 0.5) return `M${x0},${py}H${c.ix}`;
-    const dir = Math.sign(y - py), r = Math.min(8, Math.abs(y - py) / 2);
+    const dir = Math.sign(y - py), r = 0;
     return `M${x0},${py}H${tx - r}Q${tx},${py} ${tx},${py + dir * r}V${y - dir * r}Q${tx},${y} ${tx + r},${y}H${c.ix}`;
   }
 
@@ -387,7 +419,7 @@ export class MindMap {
       const w = p.depth === 0 ? 3 : 2, hw = w / 2;
       const ys = kids.map(k => k.iy);
       const gapMin = kids.length > 1 ? d3.min(ys.slice(1).map((y, i) => y - ys[i])) : 16;
-      const r = Math.max(1, Math.min(8, gapMin / 2));
+      const r = 0;
       const segs = kids.map((k, i) => {
         if (i === 0) return `M${x0},${py}H${k.ix}`;
         const y0 = ys[i - 1], y = k.iy;
@@ -404,7 +436,7 @@ export class MindMap {
   elbowTop(p, c) {
     const x0 = p.ox + BADGE, py = p.oy, y = c.iy, tx = c.ix - TWIG;
     if (Math.abs(y - py) < 0.5) return `M${x0},${py}H${c.ix}`;
-    const r = Math.min(8, (y - py) / 2);
+    const r = 0;
     return `M${x0},${py}H${tx}M${tx},${py}V${y - r}Q${tx},${y} ${tx + r},${y}H${c.ix}`;
   }
 
@@ -455,7 +487,7 @@ export class MindMap {
         return p && this.pos.has(it.parent.data.id) ? null : p ? `translate(${p.ox - n.ox},${p.oy - n.oy})` : null;
       };
       const br = this.gBr.selectAll('path.br').data(items, it => it.key);
-      br.enter().append('path').attr('class', 'br').attr('fill', 'none').attr('stroke-linecap', 'butt').attr('stroke-linejoin', 'round')
+      br.enter().append('path').attr('class', 'br').attr('fill', 'none').attr('stroke-linecap', 'butt').attr('stroke-linejoin', 'miter')
         .attr('d', it => it.d).attr('transform', shift).attr('stroke-opacity', 0)
         .merge(br)
         .attr('stroke', it => it.color).attr('stroke-width', it => it.width)
@@ -470,7 +502,7 @@ export class MindMap {
         if (n?.parent && !(railOn && n.parent.depth === 0)) selItems.push({ key: id, d: this.elbow(n.parent, n), color: n.color, width: (n.parent.depth === 0 ? 3 : 2) + 1, id });
       }
       const sp = this.gSel.selectAll('path').data(selItems, it => it.key);
-      sp.enter().append('path').attr('fill', 'none').attr('stroke-linecap', 'butt').attr('stroke-linejoin', 'round')
+      sp.enter().append('path').attr('fill', 'none').attr('stroke-linecap', 'butt').attr('stroke-linejoin', 'miter')
         .attr('stroke-opacity', 0).attr('d', it => it.d)
         .merge(sp)
         .attr('stroke', it => it.color).attr('stroke-width', it => it.width)
@@ -543,7 +575,7 @@ export class MindMap {
   }
 
   paint(g, d) {
-    const T = this.theme, b = d.box, s = b.s, c = d.color, depth = d.depth;
+    const T = this.theme, b = d.box, s = b.s, c = d.color, depth = d.depth, ink = depth ? this.inkOf(d.data.id) : c;
     const id = d.data.id, sel = id === this.selected, hit = this.matches.has(id);
     const isRoot = depth === 0;
     const text = isRoot ? T.rootText : T.text;
@@ -561,7 +593,7 @@ export class MindMap {
     g.select('.chipt').attr('display', d.data.label ? null : 'none')
       .attr('x', s.px).attr('y', y0).attr('dominant-baseline', 'central')
       .attr('font-family', SERIF).attr('font-size', s.fs).attr('font-weight', 700)
-      .attr('fill', isRoot ? T.rootText : c).text(d.data.label || '');
+      .attr('fill', isRoot ? T.rootText : ink).text(d.data.label || '');
     const tx = s.px + b.lw + b.gap;
     const tt = g.select('.title').attr('x', tx).attr('y', y0).attr('dominant-baseline', 'central')
       .attr('font-family', SERIF).attr('font-size', s.fs).attr('font-weight', s.fw).attr('fill', text)
@@ -580,7 +612,7 @@ export class MindMap {
         .attr('fill', c).attr('fill-opacity', on ? 0.9 : 0.12).attr('stroke', 'none');
       m.select('text').attr('x', (ic.s + 2) / 2).attr('y', (ic.s + 2) / 2).attr('text-anchor', 'middle').attr('dominant-baseline', 'central')
         .attr('font-family', SERIF).attr('font-size', ic.s - 2).attr('font-weight', 700)
-        .attr('fill', on ? T.bg : c).attr('fill-opacity', on ? 1 : 0.75).text(txt);
+        .attr('fill', on ? T.bg : ink).attr('fill-opacity', on ? 1 : 0.75).text(txt);
       m.select('title').text(tip);
     };
     const gOn = b.gicon && this.groupKeys(id).some(k => this.groupShown(k));
@@ -594,7 +626,7 @@ export class MindMap {
       nt.lines.forEach((l, i) => t.append('tspan').attr('x', nt.x + nt.pad).attr('y', nt.y + nt.pad + nt.lh * (i + 0.5)).attr('dominant-baseline', 'central').text(l));
       nbg.select('.nmore').attr('display', nt.more ? null : 'none').style('cursor', 'pointer')
         .attr('x', nt.x + nt.pad).attr('y', nt.y + nt.pad + nt.lh * (nt.lines.length + 0.5)).attr('dominant-baseline', 'central')
-        .attr('font-family', SANS).attr('font-size', 12).attr('fill', c).text(nt.more || '');
+        .attr('font-family', SANS).attr('font-size', 12).attr('fill', ink).text(nt.more || '');
       if (!this.shownNotes.has(id) && this.animOK) {
         nbg.interrupt().attr('opacity', 0).attr('transform', 'translate(0,-6)')
           .transition().delay(200).duration(400).ease(d3.easeCubicOut).attr('opacity', 1).attr('transform', null);
@@ -610,7 +642,7 @@ export class MindMap {
     bd.select('circle').attr('r', 8).attr('fill', T.bg).attr('stroke', c).attr('stroke-width', 1.5);
     bd.select('text').attr('text-anchor', 'middle').attr('dominant-baseline', 'central')
       .attr('font-family', SANS).attr('font-size', open ? 12 : 10).attr('font-weight', 700)
-      .attr('fill', c).text(open ? '−' : n);
+      .attr('fill', ink).text(open ? '−' : n);
     const full = (d.data.label ? d.data.label + ' ' : '') + d.data.title + (d.data.subtitle ? '｜' + d.data.subtitle : '');
     g.select('title').text(full);
   }
@@ -688,26 +720,31 @@ export class MindMap {
   }
   /** 总干（题签栏右缘的竖线）+ 每个 A 级节点的横线，按节点当前的屏幕坐标画 */
   drawRail() {
+    // 根节点直角括号（屏幕坐标）：经题右侧引线 → 汇合点（经题高度）→ 每个 A 级各一条分支色折线；离汇合点近的在上层
     if (!this.railOn()) return;
-    const R = this.railW(), H = this.el.clientHeight, T = this.theme, t = d3.zoomTransform(this.svg.node());
-    const lines = [];
+    const R = this.railW(), t = d3.zoomTransform(this.svg.node());
+    const er = this.el.getBoundingClientRect(), nr = this.railName.node().getBoundingClientRect();
+    const jx = R + 10, jy = nr.top - er.top + nr.height / 2, x0 = nr.right - er.left + 6;
+    const arms = [];
     this.gNodes.selectAll('g.node').each(function (d) {
       if (d.depth !== 1) return;
       const m = this.transform.baseVal.consolidate()?.matrix; if (!m) return;
       const x = t.applyX(m.e), y = t.applyY(m.f + d.box.anchor * m.d);
-      if (y < 0 || y > H || x <= R + 4) return; // 移出画面（或被题签栏盖住）的不画
-      lines.push({ id: d.data.id, x, y, color: d.color, op: +this.getAttribute('opacity') });
+      arms.push({ id: d.data.id, d: `M${jx},${jy}V${y}H${Math.max(jx, x - 4)}`, dist: Math.abs(y - jy), y, color: d.color, op: +this.getAttribute('opacity') });
     });
-    const tr = this.railSvg.selectAll('line.trunk').data([0]);
-    tr.enter().append('line').attr('class', 'trunk').merge(tr)
-      .attr('x1', R + 0.75).attr('x2', R + 0.75).attr('y1', 0).attr('y2', H)
-      .attr('stroke', T.muted).attr('stroke-opacity', 0.45).attr('stroke-width', 1.5);
-    const ls = this.railSvg.selectAll('line.a').data(lines, d => d.id);
-    ls.exit().remove();
-    ls.enter().append('line').attr('class', 'a').merge(ls)
-      .attr('x1', R + 1.5).attr('x2', d => d.x - 4).attr('y1', d => d.y).attr('y2', d => d.y)
-      .attr('stroke', d => d.color).attr('stroke-width', 3).attr('stroke-opacity', d => d.op);
+    arms.sort((a, b) => b.dist - a.dist); // 远的先画，近的在上层
+    const near = arms[arms.length - 1];
+    this.railSvg.selectAll('line.trunk').remove();
+    const lead = this.railSvg.selectAll('path.lead').data(near ? [near] : []);
+    lead.exit().remove();
+    const ps = this.railSvg.selectAll('path.a').data(arms, d => d.id);
+    ps.exit().remove();
+    ps.enter().append('path').attr('class', 'a').attr('fill', 'none').attr('stroke-linejoin', 'miter').attr('stroke-linecap', 'butt').merge(ps)
+      .attr('d', d => d.d).attr('stroke', d => d.color).attr('stroke-width', 3).attr('stroke-opacity', d => d.op).order();
+    lead.enter().append('path').attr('class', 'lead').attr('fill', 'none').merge(lead)
+      .attr('d', `M${x0},${jy}H${jx + 1.5}`).attr('stroke', d => d.color).attr('stroke-width', 3).raise();
   }
+
   /** 初始镜头：横排时 A 级第一列紧挨题签栏、整组 A 级上下居中；其他视图 = 适应屏幕 */
   homeView({ dur = 0 } = {}) {
     if (!this.railOn()) return this.fitAll({ dur, maxScale: 1 });
@@ -818,8 +855,11 @@ export class MindMap {
       const NS = 'http://www.w3.org/2000/svg', g = document.createElementNS(NS, 'g');
       const el = (tag, attrs, parent = g) => { const e = document.createElementNS(NS, tag); Object.entries(attrs).forEach(([k, v]) => e.setAttribute(k, v)); parent.appendChild(e); return e; };
       const As = this.drawn.filter(n => n.depth === 1), ax = Math.min(...As.map(n => n.ix)), trunkX = ax - 28, cy = b.y + b.h / 2;
-      el('line', { x1: trunkX, x2: trunkX, y1: b.y - pad, y2: b.y + b.h + pad, stroke: this.theme.muted, 'stroke-opacity': 0.45, 'stroke-width': 1.5 });
-      As.forEach(n => el('line', { x1: trunkX, x2: n.ix - 4, y1: n.iy, y2: n.iy, stroke: n.color, 'stroke-width': 3 }));
+      // 根节点直角括号：汇合点在经题高度，离它近的分支画在上层
+      [...As].sort((p, q) => Math.abs(q.iy - cy) - Math.abs(p.iy - cy)).forEach(n =>
+        el('path', { d: `M${trunkX},${cy}V${n.iy}H${n.ix - 4}`, fill: 'none', stroke: n.color, 'stroke-width': 3, 'stroke-linejoin': 'miter' }));
+      const nearA = [...As].sort((p, q) => Math.abs(p.iy - cy) - Math.abs(q.iy - cy))[0];
+      if (nearA) el('path', { d: `M${trunkX - 40 + FS / 2 + 6},${cy}H${trunkX + 1.5}`, fill: 'none', stroke: nearA.color, 'stroke-width': 3 });
       const tx = el('text', { 'font-family': SERIF, 'font-size': FS, 'font-weight': 700, fill: this.theme.text, 'text-anchor': 'middle' });
       const y0 = cy - (title.length - 1) * FS * 1.15 / 2;
       title.forEach((ch, i) => { const sp = el('tspan', { x: trunkX - 40, y: y0 + i * FS * 1.15, 'dominant-baseline': 'central' }, tx); sp.textContent = ch; });

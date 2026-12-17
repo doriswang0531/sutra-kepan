@@ -45,6 +45,8 @@
       </div>
       <div class="seg depth" id="depthBtns" role="group" aria-label="展开层级"></div>
       <button class="btn primary" id="tourBtn" title="按讲解路线播放">▶ 讲解</button>
+      <div class="style-wrap"><button class="btn ghost" id="styleBtn" aria-haspopup="true" aria-expanded="false" title="排列方式与配色"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.8 1.6-1.6 0-.5-.2-.8-.4-1.1-.3-.3-.4-.6-.4-1.1 0-.9.7-1.6 1.6-1.6H16a5 5 0 0 0 5-5c0-4.1-4-7.6-9-7.6z"/><circle cx="7.5" cy="11" r="1.2" fill="currentColor"/><circle cx="10.5" cy="7.2" r="1.2" fill="currentColor"/><circle cx="15" cy="7.5" r="1.2" fill="currentColor"/></svg><span>样式</span></button>
+        <div class="style-pop" id="stylePop" hidden><div class="style-body" id="stylePanel"></div></div></div>
       <div class="opts" id="opts">
         <div class="opts-grip" aria-hidden="true"></div>
         <div class="opt-row r0"><span class="opt-lab">视图</span>
@@ -63,8 +65,8 @@
         <div class="opt-row r3"><span class="opt-lab">简繁</span>
       <div class="tog" role="group" aria-label="简繁"><button data-script="hans" title="简体">简</button><button data-script="hant" title="繁体">繁</button></div>
         </div>
-        <div class="opt-row r4"><span class="opt-lab">排列</span>
-      <div class="tog" role="group" aria-label="排列方式"><button data-arrange="top" title="顶对齐：展开时上方不动">顶对齐</button><button data-arrange="center" title="居中：父科居中于下级">居中</button></div>
+        <div class="opt-row r4"><span class="opt-lab">样式</span>
+          <div class="style-body" id="styleSheet"></div>
         </div>
         <div class="opt-row more"><span class="opt-lab">更多</span>
           <div class="opt-acts"><button data-act="fit">适应屏幕</button><button data-act="focus" class="chk" aria-pressed="false">专注展开</button><button data-act="png">导出 PNG</button><button data-act="svg">导出 SVG</button><button data-act="record">录制路线</button><button data-act="help">快捷键</button></div>
@@ -75,7 +77,6 @@
         <div class="menu-pop" id="menuPop" hidden>
           <button data-act="fit">适应屏幕 <kbd>F</kbd></button>
           <button data-act="focus" class="chk" aria-pressed="false">专注展开</button>
-          <div class="mp-row"><span>排列方式</span><div class="tog" role="group" aria-label="排列方式"><button data-arrange="top" title="顶对齐：展开时上方不动">顶对齐</button><button data-arrange="center" title="居中：父科居中于下级">居中</button></div></div>
           <button data-act="full">全屏投影</button>
           <button data-act="record">录制讲解路线</button>
           <button data-act="png">导出图片 PNG</button>
