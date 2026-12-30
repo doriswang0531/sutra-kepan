@@ -1,6 +1,7 @@
 // 应用入口：路由、状态与各模块的协调
 // 路由：#/            书架
 //       #/<work>/<outline>?n=<节点id>&tour=<路线id>&step=<步>
+//       #/<work>/qa?juan=<卷>&q=<问题id>   问答页
 import * as D from './data.js';
 import { buildModel, defaultDepth, firstLine } from './model.js';
 import { MindMap, PALETTES, paletteColors } from './mindmap.js';
@@ -9,6 +10,7 @@ import { buildIndex, search, renderResults } from './search.js';
 import { TourPlayer, TourRecorder } from './tour.js';
 import * as Z from './zh.js';
 import { mountCovers, repaintCovers } from './cover.js';
+import { QAView } from './qa.js';
 
 const $ = id => document.getElementById(id);
 const store = {
@@ -28,7 +30,7 @@ const S = {
   workId: null, outlineId: null, work: null, model: null, tours: [], index: [], sel: null, depth: null, tab: 'detail',
 };
 const isNarrow = () => matchMedia('(max-width:760px)').matches;
-let mm, panel, player, recorder;
+let mm, panel, player, recorder, qaView;
 
 /* ============ 启动 ============ */
 async function init() {
@@ -59,6 +61,7 @@ async function init() {
   buildStyle();
   player = new TourPlayer({ apply: applyStep, onEnd: () => toast('讲解结束'), model: null });
   recorder = new TourRecorder({ model: null, outlineId: '', workId: '', onPlay: t => openTour(t, 0, true) });
+  qaView = new QAView({ el: $('qa'), store });
   wireUI();
   addEventListener('hashchange', route);
   route();
@@ -86,14 +89,16 @@ async function route() {
   if (q.palette && q.palette !== S.palette && PALETTES.some(p => p.id === q.palette)) { if (S.model) setPalette(q.palette, false); else { S.palette = q.palette; mm.palette = q.palette; syncToggles(); } }
   if (q.layout && normArrange(q.layout) !== S.arrange) { const a = normArrange(q.layout); if (S.model && parts[0] === S.workId && parts[1] === S.outlineId) setArrange(a, false); else { S.arrange = a; mm.arrange = a; syncToggles(); } }
   try {
+    $('err').hidden = true;
     if (!parts[0]) return await showHome();
+    if (parts[1] === 'qa') return await showQA(parts[0], q);
     await openOutline(parts[0], parts[1], q);
   } catch (e) { showErr(e); }
 }
 
 /* ============ 书架 ============ */
 async function showHome() {
-  $('viewer').hidden = true; $('home').hidden = false;
+  $('viewer').hidden = true; $('qa').hidden = true; $('home').hidden = false;
   document.title = '科判导图 · 佛经科判学习平台';
   player.stop();
   const cat = await D.getCatalog();
@@ -102,6 +107,7 @@ async function showHome() {
   const cards = await Promise.all(works.map(async w => {
     const outlines = await Promise.all(w.outlines.map(o => D.getOutline(w.id, o)));
     const tours = await Promise.all((w.tours || []).map(t => D.getTour(w.id, t).catch(() => null)));
+    const qa = w.qa ? await D.getQA(w.id, w.qa).catch(() => null) : null;
     const nodeCount = o => { let c = 0; const r = n => { c++; (n.children || []).forEach(r); }; r(o.root); return c; };
     const depthOf = o => { let c = 0; const r = (n, d) => { if (d === 3) c++; if (d < 3) (n.children || []).forEach(k => r(k, d + 1)); }; r(o.root, 0); return c < 15 ? 4 : 3; };
     covers.push({ id: w.id, outline: outlines[0], depth: depthOf(outlines[0]) });
@@ -113,6 +119,7 @@ async function showHome() {
       <div class="links">
       ${outlines.map(o => `<a href="#/${w.id}/${o.id}"><span>${esc(o.title)}${o.status === 'demo' ? ' <span class="badge-demo">演示</span>' : ''}</span><small>${nodeCount(o)} 科 ›</small></a>`).join('')}
       ${tours.filter(Boolean).map(t => `<a href="#/${w.id}/${t.outline}?tour=${t.id}"><span>▶ ${esc(t.title)}</span><small>${t.steps.length} 步</small></a>`).join('')}
+      ${qa ? `<a href="#/${w.id}/qa"><span>问答</span><small>${qa.questions.length} 题 ›</small></a>` : ''}
       </div></article>`;
   }));
   $('shelf').innerHTML = cards.join('');
@@ -120,16 +127,24 @@ async function showHome() {
   mountCovers(covers.map(c => ({ ...c, card: $('shelf').querySelector(`[data-work="${c.id}"]`) })));
 }
 
+/* ============ 问答页 ============ */
+async function showQA(w, q) {
+  if (S.model) closeTour(true);
+  await qaView.show(w, q);
+  $('home').hidden = true; $('viewer').hidden = true;
+}
+
 /* ============ 打开科判 ============ */
 async function openOutline(w, o, q) {
   const work = await D.getWork(w);
   o = o || work.outlines[0];
-  if (S.workId !== w || S.outlineId !== o) {
+  $('qa').hidden = true;
+  if (S.workId !== w || S.outlineId !== o || S.modelScript !== S.script) { // 在别的页面换过简繁：重建
     const outline = await D.getOutline(w, o);
     const text = outline.textBinding ? await D.getText(w, outline.textBinding) : null;
     const tours = (await Promise.all((work.tours || []).map(t => D.getTour(w, t).catch(() => null)))).filter(t => t && t.outline === o);
     const allOutlines = await Promise.all(work.outlines.map(id => D.getOutline(w, id)));
-    Object.assign(S, { workId: w, outlineId: o, work, tours, sel: null, raw: { outline, text }, model: buildModel(Z.zhData(outline), Z.zhData(text)) });
+    Object.assign(S, { workId: w, outlineId: o, work, tours, sel: null, modelScript: S.script, raw: { outline, text }, model: buildModel(Z.zhData(outline), Z.zhData(text)) });
     S.index = buildIndex(S.model);
     player.model = S.model;
     recorder.bind(S.model, o, w);
@@ -154,6 +169,10 @@ async function openOutline(w, o, q) {
     if (isNarrow()) $('panel').classList.add('min');
     mm.userMoved = false;
     requestAnimationFrame(() => mm.homeView());
+  } else if ($('viewer').hidden) { // 从书架 / 问答页回到同一套科判
+    $('home').hidden = true; $('viewer').hidden = false;
+    document.title = `${work.shortTitle || work.title} · ${S.raw.outline.title}`;
+    draw(false);
   }
   if (q.n && S.model.has(q.n)) select(q.n, { center: true });
   else if (!S.sel) select(S.model.root.id, { render: false });
@@ -542,7 +561,9 @@ function setScript(sc) {
   syncToggles();
   Z.refreshUI();
   repaintCovers();
+  if (!$('qa').hidden) qaView.render();
   if (!S.model || $('viewer').hidden) return;
+  S.modelScript = sc;
   const exp = new Set(mm.expanded), sel = S.sel;
   S.model = buildModel(Z.zhData(S.raw.outline), Z.zhData(S.raw.text));
   S.index = buildIndex(S.model);

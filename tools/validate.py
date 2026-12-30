@@ -9,6 +9,7 @@
   - anchors 指向的经文与段落存在，且 from 不在 to 之后
   - groups 的范围在子节点数量之内
   - 讲解路线引用的科判与节点都存在
+  - 问答：问题 id 唯一，nodes 在科判里，source 在 sources.json 里，highlights 不越界
 """
 import json, os, sys
 
@@ -37,15 +38,73 @@ def walk(n):
         yield from walk(c)
 
 
+def check_qa(w, nodes, sources):
+    """works/<经>/qa/：有 qa.json 才检查。返回题数。"""
+    if not os.path.exists(os.path.join(ROOT, 'works', w, 'qa', 'qa.json')):
+        return 0
+    qa = load(f'works/{w}/qa/qa.json')
+    if not qa:
+        return 0
+    qs, where = qa.get('questions', []), f'{w}/qa'
+    ids = [q.get('id') for q in qs]
+    for i in sorted({str(i) for i in ids if ids.count(i) > 1 or not i}):
+        errors.append(f'{where}: 问题 id 重复或缺少 "{i}"')
+    if qa.get('work') != w:
+        errors.append(f'{where}: work 应为 "{w}"')
+    for q in qs:
+        at = f'{where}/{q.get("id")}'
+        if not (q.get('title') or '').strip():
+            errors.append(f'{at}: 标题为空')
+        if q.get('juan') not in range(1, 11):
+            errors.append(f'{at}: 卷数 {q.get("juan")} 不在 1–10')
+        if q.get('parent') is not None and (q['parent'] not in ids or q['parent'] == q.get('id')):
+            errors.append(f'{at}: parent "{q["parent"]}" 不存在')
+        for n in q.get('nodes', []):
+            if n not in nodes:
+                errors.append(f'{at}: 科判节点 "{n}" 不存在')
+        for k, a in enumerate(q.get('answers', []), 1):
+            if a.get('source') not in sources:
+                errors.append(f'{at}: 第 {k} 条解释的来源 "{a.get("source")}" 不在 sources.json')
+            paras = a.get('paras', [])
+            if not any(p.strip() for p in paras):
+                errors.append(f'{at}: 第 {k} 条解释没有文字')
+            for h in a.get('highlights', []):
+                if not (len(h) == 4 and isinstance(h[3], str) and 0 <= h[0] < len(paras) and 0 <= h[1] < h[2] <= len(paras[h[0]])):
+                    errors.append(f'{at}: 第 {k} 条解释的高亮 {h} 越界或缺少颜色')
+    if os.path.exists(os.path.join(ROOT, 'works', w, 'qa', 'qa-links.json')):
+        for i, l in (load(f'works/{w}/qa/qa-links.json') or {}).items():
+            if l.get('status') not in ('suggested', 'confirmed'):
+                errors.append(f'{where}/qa-links {i}: status 应为 suggested 或 confirmed')
+            for n in l.get('nodes', []):
+                if n not in nodes:
+                    errors.append(f'{where}/qa-links {i}: 科判节点 "{n}" 不存在')
+            now = next((q.get('nodes', []) for q in qs if q.get('id') == i), None)
+            if now is None:
+                warnings.append(f'{where}/qa-links {i}: qa.json 里没有这一题')
+            elif now != (l.get('nodes', []) if l.get('status') == 'confirmed' else []):
+                errors.append(f'{where}/{i}: nodes 与 qa-links.json 不一致，请重跑 tools/qa_link.py')
+    return len(qs)
+
+
 def main():
     cat = load('catalog.json')
     if not cat:
         return
+    total_qa, sources = 0, set()
+    if os.path.exists(os.path.join(ROOT, 'sources.json')):
+        sl = [s.get('id') for s in (load('sources.json') or {}).get('sources', [])]
+        sources = set(sl)
+        if len(sl) != len(sources):
+            errors.append('sources.json: 来源 id 重复')
     total_nodes = 0
     for w in cat['works']:
         work = load(f'works/{w}/work.json')
         if not work:
             continue
+        if work.get('qa') and not os.path.exists(os.path.join(ROOT, 'works', w, 'qa', f'{work["qa"]}.json')):
+            errors.append(f'{w}/work.json: qa "{work["qa"]}" 不存在')
+        if 'qa' in work.get('outlines', []):
+            errors.append(f'{w}/work.json: 科判 id 不能叫 "qa"（与问答页网址冲突）')
         if work.get('id') != w:
             errors.append(f'{w}/work.json 的 id 应为 "{w}"')
         texts = {}
@@ -93,6 +152,7 @@ def main():
                     if not (0 <= g['from'] <= g['to'] < kids):
                         errors.append(f'{where}/{nid}: groups 范围 {g["from"]}–{g["to"]} 超出子节点数 {kids}')
             outlines[o] = seen
+        total_qa += check_qa(w, set().union(*outlines.values()), sources)
         for t in work.get('tours', []):
             tour = load(f'works/{w}/tours/{t}.json')
             if not tour:
@@ -129,7 +189,7 @@ def main():
         print('⚠', m)
     for m in errors:
         print('✗', m)
-    print(f'共 {len(cat["works"])} 部经、{total_nodes} 个科判节点；{len(errors)} 个错误，{len(warnings)} 个提醒。')
+    print(f'共 {len(cat["works"])} 部经、{total_nodes} 个科判节点、{total_qa} 个问答；{len(errors)} 个错误，{len(warnings)} 个提醒。')
     sys.exit(1 if errors else 0)
 
 

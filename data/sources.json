@@ -1,0 +1,16 @@
+{
+ "note": "全站共用出处表。名称、全名、作者均为暂定，待发起人统一修订；reference 为出处或原文链接，之后补。",
+ "sources": [
+  { "id": "yuanying", "name": "圓瑛法師", "fullTitle": null, "author": "圓瑛法師", "kind": "講記", "aliases": [], "reference": null },
+  { "id": "zhengmai", "name": "正脈疏", "fullTitle": "大佛頂首楞嚴經正脈疏", "author": "交光真鑑", "kind": "注疏", "aliases": ["正脈", "交光法師", "《正脈》問云"], "reference": null },
+  { "id": "zhizhang", "name": "指掌疏", "fullTitle": "大佛頂首楞嚴經指掌疏", "author": null, "kind": "注疏", "aliases": ["指掌"], "reference": null },
+  { "id": "guanding", "name": "灌頂疏", "fullTitle": null, "author": null, "kind": "注疏", "aliases": ["灌頂"], "reference": null },
+  { "id": "hanshan", "name": "憨山大師", "fullTitle": null, "author": "憨山大師", "kind": "注疏", "aliases": [], "reference": null },
+  { "id": "xufa", "name": "續法法師", "fullTitle": null, "author": "續法法師", "kind": "注疏", "aliases": [], "reference": null },
+  { "id": "xuanhua", "name": "宣化上人", "fullTitle": null, "author": "宣化上人", "kind": "講記", "aliases": [], "reference": null },
+  { "id": "jingjie", "name": "淨界法師", "fullTitle": null, "author": "淨界法師", "kind": "講記", "aliases": [], "reference": null },
+  { "id": "xinbiaojie", "name": "楞嚴經新表解", "fullTitle": null, "author": null, "kind": "其他", "aliases": [], "reference": null },
+  { "id": "yu", "name": "（育）", "fullTitle": null, "author": "法師", "kind": "法師講解", "aliases": ["（育）解"], "reference": null },
+  { "id": "unattributed", "name": "未標來源", "fullTitle": null, "author": null, "kind": "其他", "aliases": [], "reference": null }
+ ]
+}

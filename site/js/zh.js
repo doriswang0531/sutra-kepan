@@ -52,6 +52,8 @@ function scriptOf(s) {
 
 /** 转成当前字形 */
 export const zh = s => convert(s, script);
+/** 繁体原文：繁体下一字不改（避免「規矩云」被误转成「規矩雲」），简体下才转换 */
+export const orig = s => (script === 'hant' ? s : convert(s, 'hans'));
 /** 检索归一：统一转简体 */
 export const norm = s => convert(s, 'hans');
 
@@ -67,7 +69,7 @@ export function zhData(x) {
 }
 
 // —— 界面文字：观察 DOM，把文字节点与 placeholder/title/aria-label 转成当前字形 ——
-const SKIP = 'script,style,textarea,input,svg';
+const SKIP = 'script,style,textarea,input,svg,[data-orig]'; // data-orig：已用 orig() 处理过的原文，不再碰
 const ATTRS = ['placeholder', 'title', 'aria-label'];
 function fixEl(el) {
   for (const a of ATTRS) { const v = el.getAttribute?.(a); if (v) { const t = zh(v); if (t !== v) el.setAttribute(a, t); } }

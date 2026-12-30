@@ -12,6 +12,8 @@ import argparse, json, os, shutil, subprocess, sys, http.server, functools
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 OUT = os.path.join(ROOT, '_site')
+# 原件与内部核对用的文件，不发布
+PRIVATE = ('sources', 'report.md', 'qa-ids.json', 'qa-links.json', 'qa-links-review.md')
 
 
 def build():
@@ -19,7 +21,7 @@ def build():
         shutil.rmtree(OUT)
     shutil.copytree(os.path.join(ROOT, 'site'), OUT)
     shutil.copytree(os.path.join(ROOT, 'data'), os.path.join(OUT, 'data'),
-                    ignore=shutil.ignore_patterns('sources'))
+                    ignore=shutil.ignore_patterns(*PRIVATE))
     open(os.path.join(OUT, '.nojekyll'), 'w').close()
     print('已生成 _site/')
 
@@ -30,7 +32,7 @@ def collect_data():
     for dp, dn, fn in os.walk(base):
         dn[:] = [d for d in dn if d != 'sources']
         for f in fn:
-            if f.endswith('.json'):
+            if f.endswith('.json') and f not in PRIVATE:
                 p = os.path.join(dp, f)
                 rel = os.path.relpath(p, base).replace(os.sep, '/')
                 with open(p, encoding='utf-8') as fh:

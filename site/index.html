@@ -138,6 +138,29 @@
     </aside>
   </section>
 
+  <!-- 问答页 -->
+  <section id="qa" hidden>
+    <header class="bar">
+      <a class="brand" href="#/" title="回到书架" aria-label="回到书架"><img src="assets/brand/favicon.svg" alt="" width="24" height="24"></a>
+      <a class="btn ghost" href="#/" title="回到书架" aria-label="回到书架">‹ 书架</a>
+      <div class="work-title qa-title"></div>
+      <div class="seg qa-modes" role="group" aria-label="学习模式">
+        <button data-qmode="read">阅读</button>
+        <button data-qmode="compare" title="选 2–3 家解释并排对照">并排对照</button>
+        <button data-qmode="think" title="先看问题与经文，再逐家看解答">先思后看</button>
+      </div>
+      <a class="btn ghost qa-map" href="#/"><span class="wide">科判</span>导图</a>
+      <div class="tog" role="group" aria-label="明暗"><button data-theme="light" title="亮色" aria-label="亮色">☀</button><button data-theme="dark" title="暗色" aria-label="暗色">☾</button></div>
+      <div class="tog" role="group" aria-label="简繁"><button data-script="hans" title="简体">简</button><button data-script="hant" title="繁体">繁</button></div>
+    </header>
+    <p class="qa-draft" hidden>法师持续整理中</p>
+    <div class="qa-grid">
+      <nav class="qa-juan" aria-label="卷"></nav>
+      <nav class="qa-toc" aria-label="问题目录"></nav>
+      <main class="qa-main"></main>
+    </div>
+  </section>
+
   <div id="toast" class="toast" hidden></div>
   <dialog id="helpDlg">
     <h3>快捷键</h3>

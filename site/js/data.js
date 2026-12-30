@@ -20,4 +20,5 @@ export const getCatalog = () => loadJSON('catalog.json');
 export const getWork = w => loadJSON(`works/${w}/work.json`);
 export const getOutline = (w, id) => loadJSON(`works/${w}/outlines/${id}.json`);
 export const getText = (w, id) => loadJSON(`works/${w}/texts/${id}.json`);
+export const getQA = (w, id) => loadJSON(`works/${w}/qa/${id}.json`);
 export const getTour = (w, id) => loadJSON(`works/${w}/tours/${id}.json`);

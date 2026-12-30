@@ -61,6 +61,13 @@
 - 只给最细一层挂 `anchors` 即可，上层会自动汇总。
 - 从 XMind 导入：`python3 tools/xmind2json.py 文件.xmind data/works/<经>/outlines/<id>.json --id <id> --work <经> --title "…" --author "…"`。标题里的 `A1 ·`、`E1.`、`1.`、`a.` 自动成为 `label`，`｜` 之后成为 `subtitle`，XMind 备注成为 `note`，XMind 概要成为 `groups`。
 
+## works/<经>/qa/qa.json（问答）
+由 `tools/docx2qa.py` 从 Word 生成，**不要手改**；work.json 写 `"qa": "qa"` 才有问答页 `#/<经>/qa?juan=2&q=q011`。
+- `questions[]`：`id`（发布后不变）、`juan`、`order`、`title`、`quote`（经文原句）、`moreQuotes`、`parent`（大题 id）、`nodes`（只放已确认的科判节点）、`answers[]`、`tables[]`。
+- `answers[]`：`source`（`data/sources.json` 的 id，未标来源为 `unattributed`）、`label`（文档原写法）、`paras`、`highlights`：`[段, 起, 止, 颜色]`，颜色为 `yellow` / `green` / `cyan`。界面显示哪些颜色由 `site/js/qa.js` 的 `SHOW_HL` 决定。
+- `removed`：已从 Word 里消失的旧 id → 卷数，旧链接据此回到该卷目录。
+- 同目录的 `qa-ids.json`（id 匹配表）、`qa-links.json`（科判对应，`confirmed` 才生效）、`report.md`、`qa-links-review.md` 只在仓库里用，不发布。
+
 ## tours/<路线>.json
 ```json
 {
