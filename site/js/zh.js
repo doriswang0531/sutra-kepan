@@ -72,6 +72,7 @@ export function zhData(x) {
 const SKIP = 'script,style,textarea,input,svg,[data-orig]'; // data-orig：已用 orig() 处理过的原文，不再碰
 const ATTRS = ['placeholder', 'title', 'aria-label'];
 function fixEl(el) {
+  if (el.hasAttribute?.('data-orig')) return;
   for (const a of ATTRS) { const v = el.getAttribute?.(a); if (v) { const t = zh(v); if (t !== v) el.setAttribute(a, t); } }
 }
 function fixTree(root) {

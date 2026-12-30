@@ -6,7 +6,7 @@ import * as D from './data.js';
 import { buildModel, defaultDepth, firstLine } from './model.js';
 import { MindMap, PALETTES, paletteColors } from './mindmap.js';
 import { Panel, esc } from './panel.js';
-import { buildIndex, search, renderResults } from './search.js';
+import { buildIndex, buildQAIndex, search, renderResults } from './search.js';
 import { TourPlayer, TourRecorder } from './tour.js';
 import * as Z from './zh.js';
 import { mountCovers, repaintCovers } from './cover.js';
@@ -135,6 +135,7 @@ async function showQA(w, q) {
 }
 
 /* ============ 打开科判 ============ */
+const indexQA = () => { S.qaIndex = S.qaRaw ? buildQAIndex(S.qaRaw[0], S.qaRaw[1].sources) : []; };
 async function openOutline(w, o, q) {
   const work = await D.getWork(w);
   o = o || work.outlines[0];
@@ -146,6 +147,11 @@ async function openOutline(w, o, q) {
     const allOutlines = await Promise.all(work.outlines.map(id => D.getOutline(w, id)));
     Object.assign(S, { workId: w, outlineId: o, work, tours, sel: null, modelScript: S.script, raw: { outline, text }, model: buildModel(Z.zhData(outline), Z.zhData(text)) });
     S.index = buildIndex(S.model);
+    // 问答载入失败不影响导图，只是检索里没有问答
+    S.qaRaw = work.qa ? await Promise.all([D.getQA(w, work.qa), D.loadJSON('sources.json')]).catch(() => null) : null;
+    indexQA();
+    $('qaBtn').hidden = !work.qa; $('qaBtn').href = `#/${w}/qa`;
+    $('searchInput').placeholder = Z.zh(S.qaRaw ? '检索科判、经文与问答（/）' : '检索科判与经文（/）');
     player.model = S.model;
     recorder.bind(S.model, o, w);
 
@@ -476,25 +482,41 @@ function wireUI() {
 
   // 检索
   const si = $('searchInput'), sr = $('searchResults');
-  let results = [];
+  let results = [], qaHits = [];
+  const view = { source: 'all', open: new Set() };
+  const showResults = () => renderResults(sr, [...results, ...qaHits], S.model, view);
   si.oninput = () => {
-    results = search(S.index, si.value);
+    results = search(S.index, si.value); qaHits = search(S.qaIndex, si.value, Infinity); view.open.clear();
     mm.matches = new Set(results.map(r => r.node));
     // 命中注释或概要里的文字：自动展开那一条
     const L = mm.layers.search; L.notes.clear(); L.groups.clear();
     results.forEach(r => { if (r.field === 'note') L.notes.add(r.node); if (r.field === 'group') { L.groups.add(`${r.node}#${r.gi}`); mm.expanded.add(r.node); } });
     if (!si.value.trim()) { sr.hidden = true; draw(false); return; }
-    renderResults(sr, results, S.model); sr.hidden = false;
+    showResults(); sr.hidden = false; sr.scrollTop = 0;
     for (const id of mm.matches) mm.reveal(id);
     draw();
   };
   si.onkeydown = e => {
-    if (e.key === 'Enter' && results[0]) { pickResult(results[0].node); }
+    if (e.key === 'Enter') { if (results[0]) pickResult(results[0].node); else if (qaHits[0]) pickQA(qaHits[0]); }
     if (e.key === 'Escape') { si.value = ''; si.oninput(); si.blur(); }
   };
   si.onfocus = () => { if (si.value.trim()) sr.hidden = false; };
-  sr.onclick = e => { const b = e.target.closest('[data-node]'); if (b) pickResult(b.dataset.node); };
-  document.addEventListener('click', e => { if (!e.target.closest('.search')) sr.hidden = true; });
+  sr.onclick = e => {
+    const b = e.target.closest('button'); if (!b) return;
+    const d = b.dataset;
+    if (d.node) return pickResult(d.node);
+    if (d.qa) return pickQA(qaHits[+d.qa]);
+    const y = sr.scrollTop;
+    if (d.src) view.source = d.src; else if (d.more) view.open.add(d.more); else return;
+    showResults(); sr.scrollTop = y;
+    sr.querySelector(d.src ? `[data-src="${d.src}"]` : `[data-group="${d.more}"] button:nth-of-type(6)`)?.focus({ preventScroll: true });
+  };
+  document.addEventListener('click', e => { if (!e.composedPath().some(x => x.classList?.contains('search'))) sr.hidden = true; });
+  function pickQA(r) {
+    sr.hidden = true;
+    qaView.jump = { q: r.q, answer: r.answer, para: r.norm.slice(0, r.pos).split('\n').length - 1 };
+    location.hash = `#/${S.workId}/qa?juan=${r.juan}&q=${r.q}`;
+  }
   function pickResult(id) { sr.hidden = true; select(id, { center: true }); }
 
   // 键盘
@@ -566,7 +588,7 @@ function setScript(sc) {
   S.modelScript = sc;
   const exp = new Set(mm.expanded), sel = S.sel;
   S.model = buildModel(Z.zhData(S.raw.outline), Z.zhData(S.raw.text));
-  S.index = buildIndex(S.model);
+  S.index = buildIndex(S.model); indexQA();
   player.model = S.model;
   recorder.model = S.model;
   mm.setModel(S.model);

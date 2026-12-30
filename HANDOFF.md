@@ -21,7 +21,8 @@
 | 科判模型 | `site/js/model.js` | 路径、`rank`（按 A/B/C 字母定层级）、经文段落汇总、段落→最深科判归属 |
 | 导图渲染 | `site/js/mindmap.js` | D3 + SVG；横向 / 放射两种布局；展开收起动画；XMind 括号式连线与概要括号；讲解聚焦变暗；镜头 fit/ensureVisible；导出 SVG/PNG |
 | 右侧面板 | `site/js/panel.js` | 科判详情（路径、按语、概要、本科经文、下分各科）；全经阅读（科判标签嵌入经文，点经文定位导图） |
-| 检索 | `site/js/search.js` | Level 1 精确字串检索（科判标题/副标题/按语/概要 + 经文） |
+| 检索 | `site/js/search.js` | Level 1 精确字串检索，结果分「科判 / 经文 / 问答」三组；问答可按来源筛选，点了直接到命中的那一家 |
+| 问答页 | `site/js/qa.js` | 卷 → 问题 → 内容；阅读 / 并排对照 / 先思后看。来源名称统一用 `data/sources.json`，文档原写法在卡头悬停提示里。入口：首页、导图顶栏（`work.json` 有 `qa` 才显示） |
 | 讲解路线 | `site/js/tour.js` | 播放（自动换步、字幕、朗读、可同步录音时间轴）；录制（点节点 + 写字幕 → 导出 JSON） |
 | 书架封面 | `site/js/cover.js` | 封面（竖排经名 + 經印）⇄ 科判缩略图的液态切换：Canvas 2D 画两面，原生 WebGL 噪声位移混合；无 WebGL / 减少动态效果时淡入淡出；触屏首次滚入自动演示一次 |
 | 路由与状态 | `site/js/main.js` | `#/` 书架；`#/<work>/<outline>?n=&tour=&step=` |

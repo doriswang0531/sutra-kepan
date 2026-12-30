@@ -4,13 +4,12 @@ import * as D from './data.js';
 import { firstLine } from './model.js';
 import { esc } from './panel.js';
 import { orig, zh } from './zh.js';
+import { UNKNOWN, juanName } from './search.js';
 
 // 数据里各色高亮都有；界面目前只显示黄色。要打开绿 / 青，在这里加 'green' / 'cyan'。
 const SHOW_HL = new Set(['yellow']);
-const UNKNOWN = 'unattributed';
 const CN = '一二三四五六七八九十';
 const MODES = ['read', 'compare', 'think'];
-const juanName = j => `卷${CN[j - 1]}`;
 const O = s => esc(orig(s)); // 原文：繁体下原样，简体下转换；外层元素要带 data-orig
 
 /** 一段文字 + 高亮（起止按字数，与 Python 一致，不按 UTF-16） */
@@ -68,13 +67,31 @@ export class QAView {
     this.render();
     this.$('.qa-main').scrollTop = 0;
     this.$('.qa-toc .on')?.scrollIntoView({ block: 'nearest' });
+    this.jumpTo();
     document.title = `${work.shortTitle || work.title} · 问答${hit ? ' · ' + orig(hit.title) : ''}`;
+  }
+  /** 从检索结果进来：展开命中的那一家，滚到命中的段落（jump 由 main.js 设定，用一次就清掉） */
+  jumpTo() {
+    const t = this.jump; this.jump = null;
+    if (!t || t.q !== this.cur?.id || t.answer == null) return;
+    const i = t.answer;
+    this.filter = 'all'; this.full.add(i);
+    if (this.mode === 'compare' && this.cur.answers.length > 1) this.pick = [i, i ? 0 : 1].sort((x, y) => x - y);
+    if (this.mode === 'think') { this.open.add(i); this.markSeen(); }
+    this.renderMain();
+    const p = this.$(`.qa-card[data-i="${i}"] .qa-body`)?.children[t.para];
+    if (p) { p.classList.add('qa-hit'); p.scrollIntoView({ block: 'center', inline: 'nearest' }); }
+  }
+  markSeen() {
+    if (this.seen.has(this.cur.id)) return;
+    this.seen.add(this.cur.id); this.store.set(this.seenKey, [...this.seen].join(','));
+    const y = this.$('.qa-toc').scrollTop; this.renderToc(); this.$('.qa-toc').scrollTop = y;
   }
   get seenKey() { return `kepan.qa.seen.${this.work.id}`; }
   inJuan(j) { return this.qa.questions.filter(q => q.juan === j); }
   href(j, id) { return `#/${this.work.id}/qa${j ? `?juan=${j}${id ? `&q=${id}` : ''}` : ''}`; }
-  /** 卡头：暂时显示文档原写法；没写来源的显示「出处待补」 */
-  head(a) { return a.source === UNKNOWN ? '出处待补' : `<span data-orig>${O(a.label || this.sources.get(a.source)?.name || '')}</span>`; }
+  /** 卡头：统一用 sources.json 的名称，悬停提示文档里的原写法 */
+  head(a) { return a.label ? `<span data-orig title="${esc(zh('文档原写法：'))}${O(a.label)}">${this.srcName(a.source).replace(/<[^>]*>/g, '')}</span>` : this.srcName(a.source); }
   srcName(id) { return id === UNKNOWN ? '出处待补' : `<span data-orig>${O(this.sources.get(id)?.name || id)}</span>`; }
 
   /* ---------- 渲染 ---------- */
@@ -191,7 +208,7 @@ export class QAView {
       const k = d.open[0] === 't' ? d.open : +d.open;
       if (!this.open.delete(k)) {
         this.open.add(k);
-        if (!this.seen.has(this.cur.id)) { this.seen.add(this.cur.id); this.store.set(this.seenKey, [...this.seen].join(',')); const y = this.$('.qa-toc').scrollTop; this.renderToc(); this.$('.qa-toc').scrollTop = y; }
+        this.markSeen();
       }
       focus = `[data-open="${d.open}"]`;
     } else return;
