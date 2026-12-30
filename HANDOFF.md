@@ -33,7 +33,7 @@
 
 ### 数据
 - `data/works/amitabha/`：AMTJ 原图科判（47 节点，来自发起人的 HTML，原件在 `sources/`）；鸠摩罗什译本经文 33 段，**已逐段挂接到科判叶节点**；一套「信·愿·行」演示科判（`status: demo`，非祖师科判，只为演示多科判切换）；一条示例讲解路线。
-- `data/works/shurangama/`：五周科判（103 节点，由发起人的 XMind 导入，含按语与概要括号，原件在 `sources/`）；一条示例讲解路线；**经文尚未录入**；问答 28 题（`qa/`，由法师的 Word 转出，科判对应待确认）。
+- `data/works/shurangama/`：五周科判（140 节点，由发起人的 XMind 导入，含按语与概要括号，原件在 `sources/`）；一条示例讲解路线；**经文尚未录入**；问答 28 题（`qa/`，由法师的 Word 转出，科判对应待确认）。
 
 ## 3. 必须遵守（重要）
 1. **节点 id、段落 id 发布后不可修改。** 讲解路线、分享链接依赖它们。改序号改 `label`。
@@ -86,7 +86,7 @@ python3 tools/xmind2json.py in.xmind data/works/<经>/outlines/<id>.json --id <i
 ## 5.1 「同步楞严经 XMind」流程
 发起人说「同步楞严经 XMind」时，按顺序做完，每步有问题就停下来问：
 1. **读取**：Xmind MCP `xmind_read_mindmap`，文件「楞嚴經五周・科判導圖」（fileId `riN0Tx5E`），看最新内容、核对发起人说的修改。
-2. **导出**：MCP 没有下载功能 → 请发起人在 Xmind 下载 .xmind，覆盖 `data/works/shurangama/sources/楞嚴經五周_科判導圖.xmind`。不要用 MCP 内容重建（会丢样式）。
+2. **导出**：MCP 没有下载功能 → 请发起人在 Xmind 下载 .xmind，放进 `data/works/shurangama/sources/`。**文件名带日期**：当前版本为 `楞嚴經五周_科判導圖_<YYYY-MM-DD>.xmind`，`sources/` 下只留这一份；旧版移到 `sources/archive/`，文件名保留它自己的日期。wuzhou.json 的 `source.file` 写当前文件名。
 3. **导入到临时文件**（不直接覆盖）：`python3 tools/xmind2json.py <xmind> <临时>.json --id wuzhou --work shurangama --title … --author …`（参数照 wuzhou.json 现有值）。
 4. **比对**新旧 JSON 并报告：原有节点 id 是否全部保留（有消失的列出，**停止，不写入**）；新增节点数；每个父节点 groups 的新增 / 删除 / 编号变动；label 缺失或重复的节点（查笔误）。
 5. **检查讲解路线**：`tours/` 下所有引用 wuzhou 的路线，每步的 `node` 和 `reveal`（特别是 `group:` 编号）是否仍指向原来的科和概要；概要编号变了就改成指向原来那一个，并报告改了哪里。
