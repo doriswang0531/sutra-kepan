@@ -73,29 +73,35 @@ function clip(s, size, weight, maxW, fam, ls = 0) {
   }
   return s.slice(0, lo) + '…';
 }
-function wrap(s, size, maxW, maxLines) {
-  const lines = []; let cur = '';
+// 避头尾：NO_START 不放行首（挤到上一行末尾，允许略超宽），NO_END 不放行尾（移到下一行）
+const NO_START = new Set('，。、；：？！）」』】》'), NO_END = new Set('（「『【《');
+function breakLines(s, size, maxW) {
+  const lines = []; let cur = [];
   for (const ch of s) {
-    if (tw(cur + ch, size) > maxW) { lines.push(cur); cur = ch; if (lines.length === maxLines) break; }
-    else cur += ch;
+    if (cur.length && !NO_START.has(ch) && tw(cur.join('') + ch, size) > maxW) {
+      let k = cur.length;
+      while (k > 0 && NO_END.has(cur[k - 1])) k--;
+      if (k === 0) k = cur.length; // 整行都是开括号：照常断行
+      lines.push(cur.slice(0, k).join(''));
+      cur = cur.slice(k);
+    }
+    cur.push(ch);
   }
-  if (lines.length < maxLines && cur) lines.push(cur);
-  else if (lines.length === maxLines) lines[maxLines - 1] = clip(lines[maxLines - 1] + '……', size, 400, maxW);
+  if (cur.length) lines.push(cur.join(''));
+  return lines;
+}
+function wrap(s, size, maxW, maxLines) {
+  const lines = breakLines(s, size, maxW);
+  if (lines.length <= maxLines) return lines;
+  lines.length = maxLines;
+  lines[maxLines - 1] = clip(lines[maxLines - 1] + '……', size, 400, maxW);
   return lines;
 }
 
 const LONG = 20; // 标题超过约 20 字 → XMind 式长文字块
 // 注释换行：保留原有分段，不限行数
 function wrapAll(text, size, maxW) {
-  const out = [];
-  for (const para of text.split(/\n+/)) {
-    let cur = '';
-    for (const ch of para) {
-      if (cur && tw(cur + ch, size) > maxW) { out.push(cur); cur = ch; } else cur += ch;
-    }
-    if (cur) out.push(cur);
-  }
-  return out;
+  return text.split(/\n+/).flatMap(para => breakLines(para, size, maxW));
 }
 const REDUCE = matchMedia('(prefers-reduced-motion: reduce)');
 const NOTE_MAX = 8; // 超过 8 行折叠，块内「展开全文」
@@ -578,9 +584,9 @@ export class MindMap {
     const id = d.data.id, sel = id === this.selected, hit = this.matches.has(id);
     const isRoot = depth === 0;
     const text = isRoot ? T.rootText : T.text;
-    // 底：只有根节点与长文字块有底色；其余无框
+    // 底：只有根节点有底色；其余无框
     g.select('.bg').attr('width', b.w).attr('height', b.h).attr('rx', s.rx).attr('stroke', 'none')
-      .attr('fill', isRoot ? T.root[0] : s.long ? T.longFill : this.layout === 'radial' ? T.bg : 'none'); // 放射：画布色底遮住穿过的连线
+      .attr('fill', isRoot ? T.root[0] : this.layout === 'radial' ? T.bg : 'none'); // 长标题只换行、不加灰底（灰底只给注释块）；放射：画布色底遮住穿过的连线
     // 选中 / 命中浅底
     const hl = sel ? [c, 0.12] : hit ? [T.hit, 0.3] : null;
     g.select('.hl').attr('width', b.w).attr('height', b.h).attr('rx', s.rx)

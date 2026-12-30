@@ -12,6 +12,8 @@
 """
 import json, os, sys
 
+sys.stdout.reconfigure(encoding='utf-8')  # Windows 控制台默认编码打不出中文
+
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'data')
 errors, warnings = [], []
 
