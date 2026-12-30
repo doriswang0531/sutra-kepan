@@ -2,3 +2,6 @@ _site/
 node_modules/
 .DS_Store
 __pycache__/
+
+# 法师的 Word 原件不进公开仓库（见 HANDOFF 5.2）
+data/works/*/sources/qa/

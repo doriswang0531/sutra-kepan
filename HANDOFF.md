@@ -32,7 +32,7 @@
 
 ### 数据
 - `data/works/amitabha/`：AMTJ 原图科判（47 节点，来自发起人的 HTML，原件在 `sources/`）；鸠摩罗什译本经文 33 段，**已逐段挂接到科判叶节点**；一套「信·愿·行」演示科判（`status: demo`，非祖师科判，只为演示多科判切换）；一条示例讲解路线。
-- `data/works/shurangama/`：五周科判（103 节点，由发起人的 XMind 导入，含按语与概要括号，原件在 `sources/`）；一条示例讲解路线；**经文尚未录入**。
+- `data/works/shurangama/`：五周科判（103 节点，由发起人的 XMind 导入，含按语与概要括号，原件在 `sources/`）；一条示例讲解路线；**经文尚未录入**；问答 28 题（`qa/`，由法师的 Word 转出，科判对应待确认）。
 
 ## 3. 必须遵守（重要）
 1. **节点 id、段落 id 发布后不可修改。** 讲解路线、分享链接依赖它们。改序号改 `label`。
@@ -92,6 +92,24 @@ python3 tools/xmind2json.py in.xmind data/works/<经>/outlines/<id>.json --id <i
 6. **写入** wuzhou.json，跑 `python3 tools/validate.py`。
 7. **截图**：「注」档，四种排版（逻辑 / 括号 / 组织结构 / 树形）下检查七處徵心、七趣、五十陰魔三处：长注释折叠、长标题换行、不重叠；另看 390px 手机宽。
 8. **提交并推送**：提交说明列出这次从 XMind 同步的主要内容变化。
+
+## 5.2 更新问答
+**法师的 Word 原件不进仓库**（仓库是公开的，`.gitignore` 已排除 `data/works/*/sources/qa/`）。新克隆的仓库里没有这个文件，网站和校验都不需要它，只有重新转换时才要。
+
+**从哪里取**：法师的《楞嚴經問答》在 OneDrive 上共享，由发起人在浏览器里手动下载最新副本；链接向发起人要，不写进仓库。发起人另存有备份。程序匿名下载会被 OneDrive 拒绝，不要绕过。
+
+步骤（每步有问题就停下来问）：
+1. **放文件**：把副本放到 `data/works/shurangama/sources/qa/楞嚴經問答.docx`（文件夹没有就新建），覆盖旧的。不改 Word 内容。
+2. **转换**：`pip install python-docx opencc-python-reimplemented`，再跑 `python3 tools/docx2qa.py`。题目 id 靠 `qa/qa-ids.json` 保持不变，这个文件必须留在仓库里，不要删、不要手改。
+3. **看报告**：`qa/report.md` 列出待核对处，交发起人转告法师；不替法师改字。
+4. **科判对应**：`python3 tools/qa_link.py`，建议在 `qa/qa-links-review.md`。发起人确认后，才把 `qa/qa-links.json` 里那一条的 `status` 改成 `confirmed`，再重跑一次。
+5. **校验**：`python3 tools/validate.py`，看 `git diff` 里 `qa.json` 的变化是否合理，再截图检查问答页。
+6. **提交**：提交前用 `git status` 确认没有 docx。
+
+待办：
+- [ ] 改用 OneDrive 共享文件夹同步到本地（法师建文件夹），届时比较文件哈希，有变化才转换、校验、提交。
+- [ ] `report.md` 的待核对项、`sources.json` 的正式名称、科判对应，等发起人回复。
+- [ ] 科判对应确认后：导图「问」标记、面板「本科问答」。
 
 ## 6. 发布
 GitHub repo → Settings → Pages → Source 选 **GitHub Actions**。之后 push 到 `main` 自动发布到 `https://<用户名>.github.io/<仓库名>/`。
