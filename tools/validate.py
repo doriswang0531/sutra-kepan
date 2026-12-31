@@ -66,8 +66,18 @@ def check_qa(w, nodes, sources):
             if a.get('source') not in sources:
                 errors.append(f'{at}: 第 {k} 条解释的来源 "{a.get("source")}" 不在 sources.json')
             paras = a.get('paras', [])
-            if not any(p.strip() for p in paras):
+            figs = a.get('figures', [])
+            if not any(p.strip() for p in paras) and not figs:
                 errors.append(f'{at}: 第 {k} 条解释没有文字')
+            for f in figs:
+                if not (isinstance(f.get('at'), int) and 0 <= f['at'] <= len(paras)):
+                    errors.append(f'{at}: 第 {k} 条解释的图表位置 {f.get("at")} 越界')
+                if 'image' in f and not os.path.isfile(os.path.join(ROOT, 'works', w, 'qa', f['image'])):
+                    errors.append(f'{at}: 图片 {f["image"]} 不存在')
+                if 'table' in f and not (f['table'] and all(isinstance(r, list) for r in f['table'])):
+                    errors.append(f'{at}: 第 {k} 条解释的表格为空或格式不对')
+                if ('image' in f) == ('table' in f):
+                    errors.append(f'{at}: 第 {k} 条解释的图表应有 image 或 table 之一')
             for h in a.get('highlights', []):
                 if not (len(h) == 4 and isinstance(h[3], str) and 0 <= h[0] < len(paras) and 0 <= h[1] < h[2] <= len(paras[h[0]])):
                     errors.append(f'{at}: 第 {k} 条解释的高亮 {h} 越界或缺少颜色')

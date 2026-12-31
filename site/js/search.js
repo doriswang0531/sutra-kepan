@@ -31,8 +31,11 @@ export function buildQAIndex(qa, sources) {
     add('title', q.title);
     if (q.quote !== q.title) add('quote', q.quote);
     (q.moreQuotes || []).forEach(x => add('quote', [x.title, x.quote].filter(Boolean).join('\n')));
-    q.answers.forEach((a, i) => add('answer', a.paras.join('\n'), { answer: i, source: a.source, sourceName: names.get(a.source) || a.source }));
-    (q.tables || []).forEach(t => add('table', t.rows.map(r => r.join(' ')).join('\n')));
+    q.answers.forEach((a, i) => {
+      const more = { answer: i, source: a.source, sourceName: names.get(a.source) || a.source };
+      add('answer', a.paras.join('\n'), more);
+      (a.figures || []).forEach((f, k) => f.table && add('table', f.table.map(r => r.join(' ')).join('\n'), { ...more, fig: k }));
+    });
   }
   return items;
 }

@@ -111,6 +111,11 @@ python3 tools/xmind2json.py in.xmind data/works/<经>/outlines/<id>.json --id <i
 - [ ] 改用 OneDrive 共享文件夹同步到本地（法师建文件夹），届时比较文件哈希，有变化才转换、校验、提交。
 - [ ] `report.md` 的待核对项、`sources.json` 的正式名称、科判对应，等发起人回复。
 - [ ] 科判对应确认后：导图「问」标记、面板「本科问答」。
+- [ ] **问答里的「小科判」图解**（等法师给出完整内容再做）。现状：卷一 q004 C3 的图解（「如來以不成見內為破」）是 Word 里的截图，下缘被截断，暂以图片显示，下方注「图解下半部待补」（`qa/figure-notes.json`）；来源 Word 没写，显示为「出处待补」，可能是《楞嚴經新表解》，待发起人确认。以后的方案：
+  - **渲染**：用我们的导图引擎（mindmap.js）画，组织结构图排版（根在上、子节点横排向下，像截图那样），嵌在卡片里原图的位置；点击放大到全屏，可缩放平移。文字纳入检索和简繁转换，导出 PNG 保真（颜色仍写在 SVG 属性上）。
+  - **数据**：沿用科判格式（`id` / `title` / `children` / `note`，颜色字段同 outlines），存成 `works/<经>/qa/diagrams/<id>.json`；`answers[].figures[]` 加一种 `{at, diagram: "<id>"}`。节点 id 同样发布后不变。
+  - **导入**：法师直接在 XMind 里画图解，一张图一个 .xmind（或一个文件里一张画布一个图解），放 `sources/qa/diagrams/`；复用 `xmind2json.py` 的解析，转成上面的格式。XMind 的「组织结构图」结构可直接对应排版方向。Word 里的截图换成图解后，从 figures 里去掉 image 那一项。
+  - 需先在 mindmap.js 加 org（自上而下）布局，并让引擎支持在卡片里嵌一个小实例（目前假定全屏一个）。
 
 ## 6. 发布
 GitHub repo → Settings → Pages → Source 选 **GitHub Actions**。之后 push 到 `main` 自动发布到 `https://<用户名>.github.io/<仓库名>/`。

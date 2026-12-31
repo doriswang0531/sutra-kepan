@@ -514,7 +514,7 @@ function wireUI() {
   document.addEventListener('click', e => { if (!e.composedPath().some(x => x.classList?.contains('search'))) sr.hidden = true; });
   function pickQA(r) {
     sr.hidden = true;
-    qaView.jump = { q: r.q, answer: r.answer, para: r.norm.slice(0, r.pos).split('\n').length - 1 };
+    qaView.jump = { q: r.q, answer: r.answer, fig: r.fig, para: r.norm.slice(0, r.pos).split('\n').length - 1 };
     location.hash = `#/${S.workId}/qa?juan=${r.juan}&q=${r.q}`;
   }
   function pickResult(id) { sr.hidden = true; select(id, { center: true }); }

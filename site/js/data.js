@@ -16,6 +16,9 @@ export function loadJSON(path) {
   return cache.get(path);
 }
 
+/** 图片等文件的网址；单文件离线版里是内联的 data URI */
+export const mediaURL = path => window.__KEPAN_DATA__?.[path] || BASE + path;
+
 export const getCatalog = () => loadJSON('catalog.json');
 export const getWork = w => loadJSON(`works/${w}/work.json`);
 export const getOutline = (w, id) => loadJSON(`works/${w}/outlines/${id}.json`);

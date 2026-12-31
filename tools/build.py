@@ -8,12 +8,12 @@
 单文件版需要 node（npx esbuild）把 ES 模块打包为一个脚本。
 """
 import re
-import argparse, json, os, shutil, subprocess, sys, http.server, functools
+import argparse, base64, json, os, shutil, subprocess, sys, http.server, functools
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 OUT = os.path.join(ROOT, '_site')
 # 原件与内部核对用的文件，不发布
-PRIVATE = ('sources', 'report.md', 'qa-ids.json', 'qa-links.json', 'qa-links-review.md')
+PRIVATE = ('sources', 'report.md', 'qa-ids.json', 'qa-links.json', 'qa-links-review.md', 'figure-notes.json')
 
 
 def build():
@@ -32,7 +32,12 @@ def collect_data():
     for dp, dn, fn in os.walk(base):
         dn[:] = [d for d in dn if d != 'sources']
         for f in fn:
-            if f.endswith('.json') and f not in PRIVATE:
+            if f.endswith(('.png', '.jpg', '.jpeg', '.gif')) and os.path.basename(dp) == 'media':
+                p = os.path.join(dp, f)
+                with open(p, 'rb') as fh:
+                    mime = 'image/' + ('jpeg' if f.endswith(('.jpg', '.jpeg')) else f.rsplit('.', 1)[1])
+                    data[os.path.relpath(p, base).replace(os.sep, '/')] = f'data:{mime};base64,' + base64.b64encode(fh.read()).decode()
+            elif f.endswith('.json') and f not in PRIVATE:
                 p = os.path.join(dp, f)
                 rel = os.path.relpath(p, base).replace(os.sep, '/')
                 with open(p, encoding='utf-8') as fh:

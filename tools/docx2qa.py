@@ -86,7 +86,8 @@ class Line:
 
 
 class Converter:
-    def __init__(self, sources):
+    def __init__(self, sources, media=None, notes=None):
+        self.media, self.notes, self.imgs = media, notes or {}, []  # media：图片输出目录；notes：图片下方的说明
         self.alias = {}
         for s in sources:
             for a in [s['name'], *s.get('aliases', [])]:
@@ -206,6 +207,10 @@ class Converter:
                 want = 1 + sum(1 for a in self.q['answers'] if a.get('_n'))
                 if int(m.group(1)) != want:
                     self.note('format', i, t, f'编号是 C{m.group(1)}，按顺序应为 C{want}')
+            if not body.text.strip(SP) and self.imgs:  # 「C3.」后面只有一张图：图就是这条解释
+                self.answer(i, body, True)
+                self.ans['_n'] = 1
+                return
             if not body.text.strip(SP):
                 self.note('format', i, t, '有编号但没有文字，未写入数据'); return
             self.answer(i, body, True)
@@ -232,11 +237,9 @@ class Converter:
         for el in doc.element.body:
             if el.tag == qn('w:tbl'):
                 rows = [[c.text.strip(SP) for c in r.cells] for r in Table(el, doc).rows]
-                where = f'第 {i} 段之后'
-                if self.q is None:
-                    self.rep['orphan'].append((i, rows[0][0][:20], '表格不在任何问题之下，未写入')); continue
-                self.q.setdefault('tables', []).append({'afterAnswer': len(self.q['answers']) - 1, 'rows': rows})
-                self.rep['attach'].append((i, rows[0][0][:20], f'{where}的表格（{len(rows)} 行 × {len(rows[0])} 列），转成文字附在「{self.q["title"]}」下（tables）'))
+                where = f'第 {i} 段之后的表格（{len(rows)} 行 × {len(rows[0])} 列）'
+                if self.figure(i, rows[0][0][:20], {'table': rows}):
+                    self.rep['attach'].append((i, rows[0][0][:20], f'{where}，转成网页表格，放在「{self.q["title"]}」{self.ans["label"] or "未标来源"}第 {len(self.ans["paras"])} 段之后'))
                 continue
             if el.tag != qn('w:p'):
                 continue
@@ -246,8 +249,8 @@ class Converter:
             at = f'「{self.q["title"]}」下' if self.q else ''
             for b in sorted(boxes):
                 self.rep['attach'].append((i, b[:20], f'文本框（{at}），未写入数据。全文：{b}'))
-            if next(el.iter(qn('a:blip')), None) is not None:
-                self.rep['attach'].append((i, p.text.strip(SP)[:20], f'图片（{at}），未写入数据'))
+            self.imgs = [self.image(doc, b) for b in el.iter(qn('a:blip'))]
+            self.imgs = [x for x in self.imgs if x]
             text, hl = '', []
             for r in p.runs:
                 text += r.text; hl += [r.font.highlight_color] * len(r.text)
@@ -259,7 +262,34 @@ class Converter:
             for part in text.split('\n'):
                 self.line(i, whole.cut(a, a + len(part)), p.style.name, auto)
                 a += len(part) + 1
+            for x in self.imgs:
+                if self.figure(i, p.text.strip(SP)[:20], x):
+                    self.rep['attach'].append((i, p.text.strip(SP)[:20], f'图片（{at}）存为 {x["image"]}，放在{self.ans["label"] or "未标来源"}第 {len(self.ans["paras"])} 段之后' + (f'；说明：{x["note"]}' if x.get('note') else '')))
+            self.imgs = []
         self.finish()
+
+    def figure(self, i, text, fig):
+        """表格、图片放进当前这条解释，at = 它前面有几段。"""
+        if self.ans is None:
+            self.rep['orphan'].append((i, text, ('表格' if 'table' in fig else '图片') + '不在任何解释之下，未写入'))
+            return False
+        self.ans.setdefault('figures', []).append({'at': len(self.ans['paras']), **fig})
+        return True
+
+    def image(self, doc, blip):
+        """取出图片存进 qa/media/，文件名用内容的哈希，内容不变文件名就不变。"""
+        part = doc.part.related_parts.get(blip.get(qn('r:embed')))
+        if part is None or self.media is None:
+            return None
+        blob = part.blob
+        name = hashlib.sha256(blob).hexdigest()[:12] + os.path.splitext(part.partname)[1].lower()
+        os.makedirs(self.media, exist_ok=True)
+        with open(os.path.join(self.media, name), 'wb') as f:
+            f.write(blob)
+        fig = {'image': f'media/{name}'}
+        if name in self.notes:
+            fig['note'] = self.notes[name]
+        return fig
 
     def finish(self):
         n = {}
@@ -360,7 +390,7 @@ def main():
     path, out = os.path.join(base, 'sources', 'qa', a.docx), os.path.join(base, 'qa')
     sources = read(os.path.join(DATA, 'sources.json'))['sources']
     doc = docx.Document(path)
-    conv = Converter(sources)
+    conv = Converter(sources, os.path.join(out, 'media'), read(os.path.join(out, 'figure-notes.json'), {}))
     conv.run(doc)
     ids, changes, first = assign_ids(conv.qs, read(os.path.join(out, 'qa-ids.json'), {}))
     for q in conv.qs:

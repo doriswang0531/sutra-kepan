@@ -79,7 +79,8 @@ export class QAView {
     if (this.mode === 'compare' && this.cur.answers.length > 1) this.pick = [i, i ? 0 : 1].sort((x, y) => x - y);
     if (this.mode === 'think') { this.open.add(i); this.markSeen(); }
     this.renderMain();
-    const p = this.$(`.qa-card[data-i="${i}"] .qa-body`)?.children[t.para];
+    const body = this.$(`.qa-card[data-i="${i}"] .qa-body`);
+    const p = t.fig != null ? body?.querySelector(`.qa-fig[data-f="${t.fig}"]`) : body?.querySelectorAll(':scope > p')[t.para];
     if (p) { p.classList.add('qa-hit'); p.scrollIntoView({ block: 'center', inline: 'nearest' }); }
   }
   markSeen() {
@@ -127,18 +128,24 @@ export class QAView {
           ${q.quote && q.quote !== q.title ? `<span class="qa-x" data-orig>${O(q.quote)}</span>` : ''}</a>`;
       }).join('')}`;
   }
-  body(a) { return a.paras.map((p, i) => paraHTML(p, a.highlights.filter(h => h[0] === i && SHOW_HL.has(h[3])).map(h => h.slice(1)))).join(''); }
+  /** 段落 + 图表；图表按 at（它前面有几段）插在原位置 */
+  body(a) {
+    const figs = (a.figures || []).map((f, k) => ({ ...f, k }));
+    const fig = at => figs.filter(f => f.at === at).map(f => this.figHTML(f)).join('');
+    return fig(0) + a.paras.map((p, i) => paraHTML(p, a.highlights.filter(h => h[0] === i && SHOW_HL.has(h[3])).map(h => h.slice(1))) + fig(i + 1)).join('');
+  }
+  figHTML(f) {
+    if (f.table) return `<div class="qa-table qa-fig" data-f="${f.k}" tabindex="0" role="region" aria-label="${esc(zh('表格'))}"><table>${f.table.map(r => `<tr>${r.map(c => `<td>${O(c)}</td>`).join('')}</tr>`).join('')}</table></div>`;
+    const src = esc(D.mediaURL(`works/${this.work.id}/qa/${f.image}`));
+    return `<figure class="qa-img qa-fig" data-f="${f.k}"><button data-zoom="${src}" aria-label="${esc(zh('放大图片'))}"><img src="${src}" alt="${esc(zh('图解'))}" loading="lazy"></button>${
+      f.note ? `<figcaption>${esc(zh(f.note))}</figcaption>` : ''}</figure>`;
+  }
   card(a, i) {
     const shut = this.mode === 'think' && !this.open.has(i);
     return `<article class="qa-card${shut ? ' shut' : ''}" data-i="${i}"><header><h3>${this.head(a)}</h3>${
       this.mode === 'think' ? `<button data-open="${i}" aria-expanded="${!shut}">${shut ? '看解答' : '收起'}</button>` : ''}</header>
-      ${shut ? '' : `<div class="qa-body${this.mode !== 'think' && !this.full.has(i) ? ' clamp' : ''}" data-orig>${this.body(a)}</div>${
-        this.mode !== 'think' ? `<button class="qa-more" data-more="${i}" hidden></button>` : ''}`}</article>`;
-  }
-  tableCard(t, k) {
-    const key = `t${k}`, shut = this.mode === 'think' && !this.open.has(key);
-    return `<article class="qa-card${shut ? ' shut' : ''}"><header><h3>附表</h3>${this.mode === 'think' ? `<button data-open="${key}" aria-expanded="${!shut}">${shut ? '看附表' : '收起'}</button>` : ''}</header>
-      ${shut ? '' : `<div class="qa-table"><table data-orig>${t.rows.map(r => `<tr>${r.map(c => `<td>${O(c)}</td>`).join('')}</tr>`).join('')}</table></div>`}</article>`;
+      ${shut ? '' : `<div class="qa-body${this.mode !== 'think' && !this.full.has(i) && a.paras.length ? ' clamp' : ''}" data-orig>${this.body(a)}</div>${
+        this.mode !== 'think' && a.paras.length ? `<button class="qa-more" data-more="${i}" hidden></button>` : ''}`}</article>`;
   }
   renderMain() {
     const q = this.cur, main = this.$('.qa-main');
@@ -168,8 +175,7 @@ export class QAView {
         tools = `<div class="qa-chips" role="group" aria-label="按来源筛选">${['all', ...ids].map(s => `<button data-src="${esc(s)}" class="${this.filter === s ? 'on' : ''}" aria-pressed="${this.filter === s}">${s === 'all' ? '全部' : this.srcName(s)}</button>`).join('')}</div>`;
       if (this.mode === 'compare' && ans.length === 1) tools = '<p class="qa-hint">本题只有一家解释，无法对照。</p>';
       if (this.mode === 'think' && ans.length) tools = '<p class="qa-hint">先读经文，自己想一想，再逐家看解答。</p>';
-      cards = ans.map((a, i) => (this.mode !== 'read' || this.filter === 'all' || this.filter === a.source ? this.card(a, i) : '')).join('')
-        + (this.filter === 'all' ? (q.tables || []).map((t, k) => this.tableCard(t, k)).join('') : '');
+      cards = ans.map((a, i) => (this.mode !== 'read' || this.filter === 'all' || this.filter === a.source ? this.card(a, i) : '')).join('');
     }
     main.innerHTML = `<div class="qa-in"><a class="qa-back" href="${this.href(q.juan)}">‹ ${juanName(q.juan)}目录</a>
       ${parent ? `<p class="qa-up">属于：${link(parent)}</p>` : ''}
@@ -189,10 +195,24 @@ export class QAView {
     });
   }
 
+  /** 点图放大：全屏看原图，点任意处、Esc 关闭，焦点回到原图 */
+  zoom(src, from) {
+    const box = document.createElement('div');
+    box.className = 'qa-zoom'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', zh('图片放大'));
+    box.innerHTML = `<button class="qa-zoom-x" aria-label="${esc(zh('关闭'))}">×</button><img src="${src}" alt="${esc(zh('图解（放大）'))}">`;
+    const close = () => { box.remove(); removeEventListener('keydown', key); from.focus({ preventScroll: true }); };
+    const key = e => { if (e.key === 'Escape') close(); };
+    box.addEventListener('click', e => { if (e.target.tagName !== 'IMG' || e.target.closest('.qa-zoom-x')) close(); });
+    box.querySelector('img').addEventListener('click', e => { e.stopPropagation(); box.classList.toggle('full'); });
+    addEventListener('keydown', key);
+    this.el.append(box); box.querySelector('.qa-zoom-x').focus();
+  }
+
   /* ---------- 操作 ---------- */
   click(e) {
     const b = e.target.closest('button'); if (!b || !this.qa) return;
     const d = b.dataset, main = this.$('.qa-main');
+    if (d.zoom) return this.zoom(d.zoom, b);
     if (d.qmode) {
       this.mode = d.qmode; this.store.set('kepan.qa.mode', this.mode); this.filter = 'all'; this.open.clear(); this.full.clear();
       this.render(); main.scrollTop = 0; return;
@@ -205,7 +225,7 @@ export class QAView {
       focus = `[data-pick="${i}"]`;
     } else if (d.more) { const i = +d.more; if (!this.full.delete(i)) this.full.add(i); focus = `[data-more="${i}"]`; }
     else if (d.open) {
-      const k = d.open[0] === 't' ? d.open : +d.open;
+      const k = +d.open;
       if (!this.open.delete(k)) {
         this.open.add(k);
         this.markSeen();
